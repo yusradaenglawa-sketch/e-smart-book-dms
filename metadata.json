@@ -1,0 +1,6 @@
+{
+  "name": "e-Smart Book",
+  "description": "Onboarding & digital statement letter platform for new drivers with signature pad, role-based workflows, and material management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
