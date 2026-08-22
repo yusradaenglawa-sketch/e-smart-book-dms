@@ -65,3 +65,5 @@ Catat timestamp, domain, commit SHA, Node version, dan path database yang sudah 
 ## Kriteria PASS
 
 PASS hanya jika semua pemeriksaan wajib memiliki evidence. Build/lint lokal tidak menggantikan UAT Plesk target. Jika versi Node, identity server, database path, atau restart persistence tidak dapat dibuktikan, statusnya **BLOCKED/NOT RUN**, bukan PASS.
+
+Selain checklist ini, full Internet production PASS memerlukan penutupan security gate `POST /api/submissions` yang dijelaskan pada dokumentasi deployment. Endpoint baca sudah membutuhkan autentikasi, tetapi endpoint tulis public masih memerlukan keputusan invitation-token, rate limit, dan kebijakan upsert NIK.

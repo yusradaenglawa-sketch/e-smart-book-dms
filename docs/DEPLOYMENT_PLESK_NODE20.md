@@ -123,3 +123,16 @@ Setelah semua berhasil, klik **Restart App**. Jangan menukar urutan backup/migra
 5. Restart dan verifikasi `/api/health` serta login.
 
 Migration dalam branch ini merupakan baseline awal. Rollback kode tidak otomatis membalikkan perubahan database.
+
+## 7. Security gate sebelum Internet go-live
+
+`POST /api/submissions` tetap public karena alur driver saat ini tidak memiliki login dan menyimpan progress dengan upsert NIK. Branch infrastructure-hardening ini melindungi pembacaan data submission, tetapi tidak mengarang kontrak invitation-token baru yang belum disepakati produk.
+
+Sebelum akses Internet dibuka penuh, owner produk/security harus memilih dan menguji minimal:
+
+- token undangan acak yang terikat ke Operation Lead, driver, dan masa berlaku;
+- rate limit/WAF untuk login serta submission;
+- aturan apakah NIK existing boleh di-update dari link public;
+- audit log untuk create/update submission.
+
+Tanpa keputusan dan evidence tersebut, status yang jujur adalah **Plesk infrastructure ready, public-submission security gate open**—bukan full Internet production PASS.
