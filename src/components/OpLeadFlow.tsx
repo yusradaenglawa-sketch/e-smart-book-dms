@@ -3,8 +3,8 @@ import { Copy, Bell, Eye, Search, Share2, CheckCircle2, MessageSquare, ExternalL
 import { AuthSession, DriverReport, DriverTypeId, OpLeadUser } from '../types';
 import { DRIVER_TYPES } from '../data/mockData';
 import { StatusBadge } from './StatusBadge';
-import { exportDriverReportsToExcel } from '../utils/exportExcel';
-import { resetUserPasswordApi } from '../services/api';
+import { exportDriverReportsToCsv } from '../utils/exportCsv';
+import { changeOwnPasswordApi } from '../services/api';
 
 interface OpLeadFlowProps {
   report: DriverReport[];
@@ -32,8 +32,7 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
     id: authSession?.user?.id || 'op-current',
     name: authSession?.user?.displayName || 'Operation Lead',
     username: authSession?.user?.username || 'opslead',
-    password: '***',
-    cabang: 'Head Office Jakarta',
+    cabang: authSession?.user?.cabang || 'Head Office Jakarta',
     status: 'Aktif',
     createdAt: '-',
   };
@@ -61,8 +60,8 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
       showToast("Masukkan password saat ini!");
       return;
     }
-    if (passForm.newPass.length < 6) {
-      showToast("Password baru minimal 6 karakter!");
+    if (passForm.newPass.length < 12) {
+      showToast("Password baru minimal 12 karakter!");
       return;
     }
     if (passForm.newPass !== passForm.confirmPass) {
@@ -71,9 +70,7 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
     }
 
     try {
-      if (activeOpLeadUser?.id) {
-        await resetUserPasswordApi(activeOpLeadUser.id, passForm.newPass.trim());
-      }
+      await changeOwnPasswordApi(passForm.currentPass, passForm.newPass.trim());
       showToast(`Password untuk @${activeOpLeadUser?.username || 'user'} berhasil diperbarui di database!`);
       setIsChangePasswordOpen(false);
       setPassForm({ currentPass: '', newPass: '', confirmPass: '' });
@@ -268,13 +265,13 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
             <button
               type="button"
               onClick={() => {
-                exportDriverReportsToExcel(filteredDrivers, 'Rekap_Driver_OpLead');
-                showToast(`Rekap ${filteredDrivers.length} driver berhasil di-export ke Excel`);
+                exportDriverReportsToCsv(filteredDrivers, 'Rekap_Driver_OpLead');
+                showToast(`Rekap ${filteredDrivers.length} driver berhasil diekspor ke CSV aman untuk Excel`);
               }}
               className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold text-white transition bg-emerald-700 hover:bg-emerald-800 shadow-2xs shrink-0"
-              title="Export Data Rekap Driver ke Excel"
+              title="Export Data Rekap Driver ke CSV untuk Excel"
             >
-              <FileSpreadsheet size={15} /> Export Excel
+              <FileSpreadsheet size={15} /> Export CSV
             </button>
           </div>
         </div>
@@ -458,4 +455,3 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
     </div>
   );
 };
-

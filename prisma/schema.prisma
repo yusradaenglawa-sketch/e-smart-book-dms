@@ -4,14 +4,13 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = "file:./dev.db"
+  url      = env("DATABASE_URL")
 }
 
 model User {
   id            String    @id @default(cuid())
   username      String    @unique
   passwordHash  String
-  plainPassword String?
   role          String    // 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE'
   displayName   String
   cabang        String    @default("Head Office Jakarta")

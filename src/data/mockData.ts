@@ -408,7 +408,6 @@ export const INITIAL_OPLEAD_USERS: OpLeadUser[] = [
     id: "op-1",
     name: "Andi Prasetyo",
     username: "andi.prasetyo",
-    password: "OpLead#2026!Andi",
     cabang: "Head Office Jakarta & Site Balikpapan",
     status: "Aktif",
     createdAt: "01 Agu 2026"
@@ -417,7 +416,6 @@ export const INITIAL_OPLEAD_USERS: OpLeadUser[] = [
     id: "op-2",
     name: "Rina Hartati",
     username: "rina.hartati",
-    password: "OpLead#2026!Rina",
     cabang: "Cabang Surabaya & Semarang",
     status: "Aktif",
     createdAt: "03 Agu 2026"
@@ -426,10 +424,8 @@ export const INITIAL_OPLEAD_USERS: OpLeadUser[] = [
     id: "op-3",
     name: "Bambang Sugianto",
     username: "bambang.sugianto",
-    password: "OpLead#2026!Bambang",
     cabang: "Cabang Bandung & Medan",
     status: "Aktif",
     createdAt: "05 Agu 2026"
   }
 ];
-

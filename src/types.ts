@@ -69,9 +69,11 @@ export interface OpLeadUser {
 export type UserRole = 'DRIVER' | 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE';
 
 export interface AuthUser {
+  id: string;
   username: string;
   role: 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE';
   displayName: string;
+  cabang: string;
 }
 
 export interface AuthSession {
@@ -144,4 +146,3 @@ export interface OperationLeadLinkData {
   status: string;
   submissionCount: number;
 }
-

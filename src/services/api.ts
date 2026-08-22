@@ -103,7 +103,7 @@ export async function fetchSubmissions(params?: {
   if (params?.search) urlParams.set('search', params.search);
 
   const url = `/api/submissions${urlParams.toString() ? `?${urlParams.toString()}` : ''}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: getAuthHeaders() });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(json.message || 'Gagal mengambil data submission driver dari server.');
@@ -126,7 +126,7 @@ export async function saveDriverSubmission(data: Partial<DriverSubmissionData>):
 
 // 4. Operation Lead Links API
 export async function fetchLinks(): Promise<OperationLeadLinkData[]> {
-  const res = await fetch('/api/links');
+  const res = await fetch('/api/links', { headers: getAuthHeaders() });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(json.message || 'Gagal mengambil data link dari server.');
@@ -149,7 +149,9 @@ export async function createLink(data: Partial<OperationLeadLinkData>): Promise<
 
 // 6. User Management API
 export async function fetchUsers(): Promise<OpLeadUser[]> {
-  const res = await fetch('/api/users');
+  const res = await fetch('/api/users', {
+    headers: getAuthHeaders(),
+  });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(json.message || 'Gagal mengambil data user OpLead dari server.');
@@ -193,14 +195,16 @@ export async function resetUserPasswordApi(id: string, newPassword: string): Pro
   }
 }
 
-export async function changeAdminPasswordApi(currentPass: string, newPass: string): Promise<void> {
-  const res = await fetch('/api/users/change-admin-password', {
+export async function changeOwnPasswordApi(currentPass: string, newPass: string): Promise<void> {
+  const res = await fetch('/api/auth/change-password', {
     method: 'POST',
     headers: getAuthHeaders(),
     body: JSON.stringify({ currentPass, newPass }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(json.message || 'Gagal mengubah password Admin.');
+    throw new Error(json.message || 'Gagal mengubah password.');
   }
 }
+
+export const changeAdminPasswordApi = changeOwnPasswordApi;

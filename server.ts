@@ -1,23 +1,32 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
-import path from 'path';
-import fs from 'fs';
-import { execSync } from 'child_process';
-import crypto from 'crypto';
+import path from 'node:path';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { PrismaClient } from '@prisma/client';
-import { createServer as createViteServer } from 'vite';
+import { configureDatabase } from './server/database';
 
-// Delete any invalid external DATABASE_URL and ensure SQLite path is used
-delete process.env.DATABASE_URL;
-const prismaDir = path.join(process.cwd(), 'prisma');
-const dbFilePath = path.join(prismaDir, 'dev.db');
-process.env.DATABASE_URL = `file:${dbFilePath}`;
-
+const databaseConfiguration = configureDatabase();
 const prisma = new PrismaClient();
 const app = express();
-const PORT = 3000;
+const parsedPort = Number.parseInt(process.env.PORT || '3000', 10);
 
+if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+  throw new Error(`PORT tidak valid: ${process.env.PORT ?? ''}`);
+}
+
+const PORT = parsedPort;
+
+app.disable('x-powered-by');
+app.set('trust proxy', process.env.TRUST_PROXY || 'loopback');
 app.use(express.json({ limit: '10mb' }));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 
 // Extend Express Request type for authenticated user
 interface AuthRequest extends Request {
@@ -28,6 +37,15 @@ interface AuthRequest extends Request {
     displayName: string;
   };
   token?: string;
+}
+
+function validatePasswordStrength(password: string): string | null {
+  if (password.length < 12) return 'Password minimal 12 karakter.';
+  if (!/[a-z]/.test(password)) return 'Password harus memiliki huruf kecil.';
+  if (!/[A-Z]/.test(password)) return 'Password harus memiliki huruf besar.';
+  if (!/[0-9]/.test(password)) return 'Password harus memiliki angka.';
+  if (!/[^A-Za-z0-9]/.test(password)) return 'Password harus memiliki simbol.';
+  return null;
 }
 
 // Authentication Middleware
@@ -69,7 +87,7 @@ function requireAuth(allowedRoles: string[]) {
 }
 
 // Clean expired sessions periodically (every 1 hour)
-setInterval(async () => {
+const expiredSessionTimer = setInterval(async () => {
   try {
     await prisma.session.deleteMany({
       where: { expiresAt: { lt: new Date() } },
@@ -78,6 +96,7 @@ setInterval(async () => {
     console.error('Error cleaning expired sessions:', err);
   }
 }, 60 * 60 * 1000);
+expiredSessionTimer.unref();
 
 // --- API ROUTES ---
 
@@ -143,47 +162,20 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
       data: {
         token,
         user: {
+          id: user.id,
           username: user.username,
           role: user.role,
           displayName: user.displayName,
+          cabang: user.cabang,
         },
         expiresAt: expiresAt.getTime(),
       },
     });
   } catch (error: any) {
     console.error('Login error:', error);
-    if (String(error?.message).includes('malformed') || String(error?.message).includes('SqliteError')) {
-      try {
-        console.log('🔄 Attempting database recovery during login...');
-        await initDatabase();
-        const inputUsername = String(req.body?.username).trim();
-        const cleanUsername = inputUsername.toLowerCase();
-        const user = await prisma.user.findFirst({
-          where: { OR: [{ username: inputUsername }, { username: cleanUsername }] },
-        });
-        if (user && (await bcrypt.compare(String(req.body?.password), user.passwordHash))) {
-          const token = crypto.randomUUID();
-          const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
-          await prisma.session.create({ data: { token, userId: user.id, expiresAt } });
-          return res.json({
-            success: true,
-            message: 'Login berhasil.',
-            data: {
-              token,
-              user: { username: user.username, role: user.role, displayName: user.displayName },
-              expiresAt: expiresAt.getTime(),
-            },
-          });
-        }
-      } catch (retryErr) {
-        console.error('Retry after DB recovery failed:', retryErr);
-      }
-    }
     res.status(500).json({
       success: false,
       message: 'Terjadi kesalahan server saat login.',
-      error: error?.message,
-      stack: error?.stack,
     });
   }
 });
@@ -263,7 +255,7 @@ app.put('/api/materials', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthRe
 });
 
 // 3. Driver Submissions API
-app.get('/api/submissions', async (req: Request, res: Response) => {
+app.get('/api/submissions', requireAuth(['OPERATION_LEAD', 'ADMIN_HEAD_OFFICE']), async (req: AuthRequest, res: Response) => {
   try {
     const { cabang, driverType, search } = req.query;
 
@@ -377,7 +369,7 @@ app.post('/api/submissions', async (req: Request, res: Response) => {
 });
 
 // 4. Operation Lead Links API
-app.get('/api/links', async (req: Request, res: Response) => {
+app.get('/api/links', requireAuth(['OPERATION_LEAD', 'ADMIN_HEAD_OFFICE']), async (_req: AuthRequest, res: Response) => {
   try {
     const links = await prisma.operationLeadLink.findMany({
       orderBy: { createdAt: 'desc' },
@@ -432,7 +424,7 @@ app.post('/api/links', requireAuth(['OPERATION_LEAD', 'ADMIN_HEAD_OFFICE']), asy
 });
 
 // 5. Analytics KPI API
-app.get('/api/analytics', async (req: Request, res: Response) => {
+app.get('/api/analytics', requireAuth(['OPERATION_LEAD', 'ADMIN_HEAD_OFFICE']), async (_req: AuthRequest, res: Response) => {
   try {
     const totalSubmissions = await prisma.driverSubmission.count();
     const completedSubmissions = await prisma.driverSubmission.count({ where: { isCompleted: true } });
@@ -458,7 +450,7 @@ app.get('/api/analytics', async (req: Request, res: Response) => {
 });
 
 // 6. User Management API
-app.get('/api/users', async (req: Request, res: Response) => {
+app.get('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (_req: AuthRequest, res: Response) => {
   try {
     const users = await prisma.user.findMany({
       where: { role: 'OPERATION_LEAD' },
@@ -469,7 +461,6 @@ app.get('/api/users', async (req: Request, res: Response) => {
       id: u.id,
       name: u.displayName,
       username: u.username,
-      password: u.plainPassword || 'GantiSaya123!',
       cabang: u.cabang || 'Head Office Jakarta',
       status: (u.status as 'Aktif' | 'Nonaktif') || 'Aktif',
       createdAt: u.createdAt ? new Date(u.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
@@ -486,27 +477,36 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
   try {
     const { id, name, username, password, cabang, status } = req.body || {};
 
-    if (!name || !String(name).trim() || !username || !String(username).trim() || !password || !String(password).trim()) {
-      return res.status(400).json({ success: false, message: 'Nama lengkap, username, dan password wajib diisi.' });
+    if (!name || !String(name).trim() || !username || !String(username).trim()) {
+      return res.status(400).json({ success: false, message: 'Nama lengkap dan username wajib diisi.' });
     }
 
-    // Clean username: remove leading @, replace whitespace with ., keep clean alphanumeric + dot
     const cleanUsername = String(username).trim().toLowerCase().replace(/^@+/, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
-
     if (!cleanUsername) {
       return res.status(400).json({ success: false, message: 'Format username tidak valid.' });
     }
 
-    const passwordHash = await bcrypt.hash(String(password).trim(), 10);
-
-    // Check if updating existing DB user
-    let existingUser = null;
-    if (id && !id.startsWith('op-temp') && !id.startsWith('op-')) {
-      existingUser = await prisma.user.findUnique({ where: { id } });
+    const isUpdate = typeof id === 'string' && id.trim().length > 0;
+    const existingUser = isUpdate ? await prisma.user.findUnique({ where: { id: String(id) } }) : null;
+    if (isUpdate && !existingUser) {
+      return res.status(404).json({ success: false, message: 'User yang akan diperbarui tidak ditemukan.' });
     }
 
+    const passwordValue = typeof password === 'string' ? password.trim() : '';
+    if (!existingUser && !passwordValue) {
+      return res.status(400).json({ success: false, message: 'Password wajib diisi untuk user baru.' });
+    }
+    if (passwordValue) {
+      const passwordError = validatePasswordStrength(passwordValue);
+      if (passwordError) {
+        return res.status(400).json({ success: false, message: passwordError });
+      }
+    }
+
+    const passwordHash = passwordValue ? await bcrypt.hash(passwordValue, 12) : null;
+    const normalizedStatus = status === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+
     if (existingUser) {
-      // Check if another user has the same username
       const conflictUser = await prisma.user.findFirst({
         where: {
           username: cleanUsername,
@@ -518,16 +518,14 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
         return res.status(400).json({ success: false, message: `Username @${cleanUsername} sudah digunakan oleh akun lain.` });
       }
 
-      // Update existing user
       const updated = await prisma.user.update({
         where: { id: existingUser.id },
         data: {
           displayName: String(name).trim(),
           username: cleanUsername,
-          passwordHash,
-          plainPassword: String(password).trim(),
+          ...(passwordHash ? { passwordHash } : {}),
           cabang: String(cabang || 'Head Office Jakarta').trim(),
-          status: status || 'Aktif',
+          status: normalizedStatus,
         },
       });
 
@@ -538,14 +536,12 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
           id: updated.id,
           name: updated.displayName,
           username: updated.username,
-          password: updated.plainPassword,
           cabang: updated.cabang,
           status: updated.status,
           createdAt: new Date(updated.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
         },
       });
     } else {
-      // Check if username already exists in database
       const conflictUser = await prisma.user.findUnique({
         where: { username: cleanUsername },
       });
@@ -554,16 +550,14 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
         return res.status(400).json({ success: false, message: `Username @${cleanUsername} sudah digunakan. Silakan gunakan username lain.` });
       }
 
-      // Create new Operation Lead user
       const created = await prisma.user.create({
         data: {
           displayName: String(name).trim(),
           username: cleanUsername,
-          passwordHash,
-          plainPassword: String(password).trim(),
+          passwordHash: passwordHash!,
           role: 'OPERATION_LEAD',
           cabang: String(cabang || 'Head Office Jakarta').trim(),
-          status: status || 'Aktif',
+          status: normalizedStatus,
         },
       });
 
@@ -574,7 +568,6 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
           id: created.id,
           name: created.displayName,
           username: created.username,
-          password: created.plainPassword,
           cabang: created.cabang,
           status: created.status,
           createdAt: new Date(created.createdAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
@@ -586,7 +579,7 @@ app.post('/api/users', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthReque
     if (error?.code === 'P2002') {
       return res.status(400).json({ success: false, message: 'Username sudah digunakan oleh akun lain.' });
     }
-    res.status(500).json({ success: false, message: error?.message || 'Gagal menyimpan data user ke database.' });
+    res.status(500).json({ success: false, message: 'Gagal menyimpan data user ke database.' });
   }
 });
 
@@ -600,7 +593,7 @@ app.delete('/api/users/:id', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: Aut
     return res.json({ success: true, message: 'User berhasil dihapus dari database.' });
   } catch (error: any) {
     console.error('Delete user error:', error);
-    res.status(500).json({ success: false, message: error?.message || 'Gagal menghapus user dari database.' });
+    res.status(500).json({ success: false, message: 'Gagal menghapus user dari database.' });
   }
 });
 
@@ -609,8 +602,13 @@ app.patch('/api/users/:id/reset-password', requireAuth(['ADMIN_HEAD_OFFICE']), a
     const { id } = req.params;
     const { newPassword } = req.body || {};
 
-    if (!newPassword || !String(newPassword).trim()) {
+    const newPasswordValue = typeof newPassword === 'string' ? newPassword.trim() : '';
+    if (!newPasswordValue) {
       return res.status(400).json({ success: false, message: 'Password baru wajib diisi.' });
+    }
+    const passwordError = validatePasswordStrength(newPasswordValue);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
     }
 
     const user = await prisma.user.findUnique({ where: { id } });
@@ -618,13 +616,10 @@ app.patch('/api/users/:id/reset-password', requireAuth(['ADMIN_HEAD_OFFICE']), a
       return res.status(404).json({ success: false, message: 'Akun user tidak ditemukan di database.' });
     }
 
-    const passwordHash = await bcrypt.hash(String(newPassword).trim(), 10);
+    const passwordHash = await bcrypt.hash(newPasswordValue, 12);
     const updated = await prisma.user.update({
       where: { id },
-      data: {
-        passwordHash,
-        plainPassword: String(newPassword).trim(),
-      },
+      data: { passwordHash },
     });
 
     return res.json({
@@ -634,11 +629,11 @@ app.patch('/api/users/:id/reset-password', requireAuth(['ADMIN_HEAD_OFFICE']), a
     });
   } catch (error: any) {
     console.error('Reset password error:', error);
-    res.status(500).json({ success: false, message: error?.message || 'Gagal mereset password user.' });
+    res.status(500).json({ success: false, message: 'Gagal mereset password user.' });
   }
 });
 
-app.post('/api/users/change-admin-password', requireAuth(['ADMIN_HEAD_OFFICE']), async (req: AuthRequest, res: Response) => {
+async function changeOwnPassword(req: AuthRequest, res: Response) {
   try {
     const { currentPass, newPass } = req.body || {};
     if (!currentPass || !newPass) {
@@ -650,94 +645,54 @@ app.post('/api/users/change-admin-password', requireAuth(['ADMIN_HEAD_OFFICE']),
       return res.status(401).json({ success: false, message: 'Tidak terautentikasi.' });
     }
 
-    const admin = await prisma.user.findUnique({ where: { id: userId } });
-    if (!admin) {
-      return res.status(404).json({ success: false, message: 'User admin tidak ditemukan.' });
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User tidak ditemukan.' });
     }
 
-    const isMatch = await bcrypt.compare(String(currentPass), admin.passwordHash);
+    const isMatch = await bcrypt.compare(String(currentPass), user.passwordHash);
     if (!isMatch) {
       return res.status(400).json({ success: false, message: 'Password saat ini tidak sesuai.' });
     }
 
-    const newPasswordHash = await bcrypt.hash(String(newPass).trim(), 10);
+    const newPasswordValue = String(newPass).trim();
+    const passwordError = validatePasswordStrength(newPasswordValue);
+    if (passwordError) {
+      return res.status(400).json({ success: false, message: passwordError });
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPasswordValue, 12);
     await prisma.user.update({
       where: { id: userId },
-      data: {
-        passwordHash: newPasswordHash,
-        plainPassword: String(newPass).trim(),
-      },
+      data: { passwordHash: newPasswordHash },
     });
 
-    return res.json({ success: true, message: 'Password Admin Head Office berhasil diperbarui.' });
+    return res.json({ success: true, message: 'Password berhasil diperbarui.' });
   } catch (error) {
-    console.error('Change admin pass error:', error);
-    res.status(500).json({ success: false, message: 'Gagal mengubah password Admin.' });
-  }
-});
-
-// Database initialization & health check with robust self-healing and permission fix
-async function initDatabase() {
-  const prismaDir = path.join(process.cwd(), 'prisma');
-  const dbPath = path.join(prismaDir, 'dev.db');
-
-  const fixPermissions = () => {
-    try {
-      if (fs.existsSync(prismaDir)) fs.chmodSync(prismaDir, 0o777);
-      if (fs.existsSync(dbPath)) fs.chmodSync(dbPath, 0o666);
-      const walPath = path.join(prismaDir, 'dev.db-wal');
-      if (fs.existsSync(walPath)) fs.chmodSync(walPath, 0o666);
-      const shmPath = path.join(prismaDir, 'dev.db-shm');
-      if (fs.existsSync(shmPath)) fs.chmodSync(shmPath, 0o666);
-    } catch (_) {}
-  };
-
-  fixPermissions();
-
-  try {
-    await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
-    await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
-    await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
-    const userCount = await prisma.user.count();
-    fixPermissions();
-    console.log(`✅ SQLite Database connected & verified (WAL journal mode, total users: ${userCount}).`);
-
-    if (userCount === 0) {
-      console.log('ℹ️ No users found, auto-seeding database...');
-      execSync('npx tsx prisma/seed.ts', { stdio: 'inherit' });
-      fixPermissions();
-    }
-  } catch (err: any) {
-    console.error('⚠️ Database check error or corrupted disk, auto-repairing:', err?.message);
-    try {
-      const walPath = path.join(prismaDir, 'dev.db-wal');
-      const shmPath = path.join(prismaDir, 'dev.db-shm');
-
-      await prisma.$disconnect();
-
-      if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
-      if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
-      if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
-
-      execSync('npx prisma db push --skip-generate', { stdio: 'inherit' });
-      execSync('npx tsx prisma/seed.ts', { stdio: 'inherit' });
-      fixPermissions();
-
-      await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
-      await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
-      console.log('✅ SQLite Database successfully auto-repaired and seeded.');
-    } catch (repairErr) {
-      console.error('❌ Failed to auto-repair database:', repairErr);
-    }
+    console.error('Change own password error:', error);
+    return res.status(500).json({ success: false, message: 'Gagal mengubah password.' });
   }
 }
 
-// Start Express + Vite Middleware
+app.post('/api/auth/change-password', requireAuth(['OPERATION_LEAD', 'ADMIN_HEAD_OFFICE']), changeOwnPassword);
+app.post('/api/users/change-admin-password', requireAuth(['ADMIN_HEAD_OFFICE']), changeOwnPassword);
+
+// Database initialization is deliberately non-destructive. Migration and seeding
+// are explicit deployment steps so a transient startup error can never erase data.
+async function initDatabase() {
+  await prisma.$connect();
+  await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+  await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
+  await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
+  const userCount = await prisma.user.count();
+  console.log(`SQLite database ready (${databaseConfiguration.databasePath || 'in-memory'}, users: ${userCount}).`);
+}
+
 async function startServer() {
-  // Initialize and verify DB first
   await initDatabase();
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -746,16 +701,40 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(express.static(distPath));
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+    const clientDistPath = path.resolve(process.env.CLIENT_DIST_PATH || path.join(process.cwd(), 'dist', 'client'));
+    const indexPath = path.join(clientDistPath, 'index.html');
+    if (!fs.existsSync(indexPath)) {
+      throw new Error(`Frontend production tidak ditemukan: ${indexPath}. Jalankan npm run build.`);
+    }
+
+    app.use(express.static(clientDistPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(indexPath);
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🚀 Server running on http://0.0.0.0:${PORT}`);
+  const httpServer = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on 0.0.0.0:${PORT} (${process.env.NODE_ENV || 'development'}).`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`${signal} received; closing HTTP server and database connection.`);
+    clearInterval(expiredSessionTimer);
+    httpServer.close(async () => {
+      await prisma.$disconnect();
+      process.exit(0);
+    });
+  };
+
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
-startServer();
+startServer().catch(async (error) => {
+  console.error('Server startup failed:', error);
+  await prisma.$disconnect().catch(() => {});
+  process.exit(1);
+});
