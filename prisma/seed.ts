@@ -1,124 +1,103 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { INITIAL_MATERIAL_MODULES, INITIAL_SUBMISSIONS, INITIAL_LINKS } from '../src/data/initialData';
+import { configureDatabase } from '../server/database';
 
+configureDatabase();
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log('🌱 Starting database seed...');
+function isEnabled(name: string): boolean {
+  return process.env[name]?.trim().toLowerCase() === 'true';
+}
 
-  // Default initial password (WAJIB DIGANTI SETELAH LOGIN PERTAMA)
-  const defaultPassword = 'GantiSaya123!';
-  const passwordHash = await bcrypt.hash(defaultPassword, 10);
+function validateSeedPassword(password: string): void {
+  const valid = password.length >= 12
+    && /[a-z]/.test(password)
+    && /[A-Z]/.test(password)
+    && /[0-9]/.test(password)
+    && /[^A-Za-z0-9]/.test(password);
 
-  // 1. Seed Initial Users
-  const usersToSeed = [
-    {
-      username: 'opslead1',
-      displayName: 'Andi Prasetyo (OpLead JKT)',
-      role: 'OPERATION_LEAD',
-      cabang: 'Head Office Jakarta',
-      status: 'Aktif',
-      password: 'GantiSaya123!',
-    },
-    {
-      username: 'admin1',
-      displayName: 'Super Admin Head Office',
-      role: 'ADMIN_HEAD_OFFICE',
-      cabang: 'Head Office Jakarta',
-      status: 'Aktif',
-      password: 'GantiSaya123!',
-    },
-    {
-      username: 'andi.prasetyo',
-      displayName: 'Andi Prasetyo',
-      role: 'OPERATION_LEAD',
-      cabang: 'Head Office Jakarta & Site Balikpapan',
-      status: 'Aktif',
-      password: 'OpLead#2026!Andi',
-    },
-    {
-      username: 'rina.hartati',
-      displayName: 'Rina Hartati',
-      role: 'OPERATION_LEAD',
-      cabang: 'Cabang Surabaya & Semarang',
-      status: 'Aktif',
-      password: 'OpLead#2026!Rina',
-    },
-    {
-      username: 'bambang.sugianto',
-      displayName: 'Bambang Sugianto',
-      role: 'OPERATION_LEAD',
-      cabang: 'Cabang Bandung & Medan',
-      status: 'Aktif',
-      password: 'OpLead#2026!Bambang',
-    },
-  ];
+  if (!valid) {
+    throw new Error('SEED_ADMIN_PASSWORD minimal 12 karakter dan wajib memiliki huruf besar, huruf kecil, angka, serta simbol.');
+  }
+}
 
-  for (const u of usersToSeed) {
-    const existing = await prisma.user.findUnique({
-      where: { username: u.username },
-    });
+async function seedInitialAdmin(): Promise<void> {
+  const username = process.env.SEED_ADMIN_USERNAME?.trim().toLowerCase();
+  const password = process.env.SEED_ADMIN_PASSWORD?.trim();
 
-    const userPass = u.password || defaultPassword;
-    const userPassHash = await bcrypt.hash(userPass, 10);
-
-    if (!existing) {
-      await prisma.user.create({
-        data: {
-          username: u.username,
-          displayName: u.displayName,
-          role: u.role,
-          passwordHash: userPassHash,
-          plainPassword: userPass,
-          cabang: u.cabang,
-          status: u.status,
-        },
-      });
-      console.log(`✅ Created initial user: ${u.username} (${u.role}) [Password: ${userPass}]`);
-    } else {
-      console.log(`ℹ️ User ${u.username} already exists, skipping.`);
-    }
+  if (!username && !password) {
+    console.log('Initial admin skipped: SEED_ADMIN_USERNAME dan SEED_ADMIN_PASSWORD tidak disetel.');
+    return;
+  }
+  if (!username || !password) {
+    throw new Error('SEED_ADMIN_USERNAME dan SEED_ADMIN_PASSWORD harus disetel bersama.');
+  }
+  if (!/^[a-z0-9._-]+$/.test(username)) {
+    throw new Error('SEED_ADMIN_USERNAME hanya boleh berisi huruf kecil, angka, titik, underscore, atau tanda hubung.');
   }
 
-  // 2. Seed / Sync Initial Material Modules
-  console.log('📦 Syncing initial material modules with authentic ASSA visuals...');
+  validateSeedPassword(password);
+
+  const existingAdmin = await prisma.user.findFirst({
+    where: { role: 'ADMIN_HEAD_OFFICE' },
+    select: { username: true },
+  });
+  if (existingAdmin) {
+    console.log(`Initial admin skipped: akun admin @${existingAdmin.username} sudah tersedia.`);
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+  await prisma.user.create({
+    data: {
+      username,
+      displayName: process.env.SEED_ADMIN_DISPLAY_NAME?.trim() || 'Admin Head Office',
+      role: 'ADMIN_HEAD_OFFICE',
+      passwordHash,
+      cabang: process.env.SEED_ADMIN_CABANG?.trim() || 'Head Office Jakarta',
+      status: 'Aktif',
+    },
+  });
+  console.log(`Initial admin @${username} created. Password was not logged or stored in plaintext.`);
+}
+
+async function seedMaterialModules(): Promise<void> {
+  const allowUpdate = isEnabled('SEED_SYNC_MATERIALS');
+  let created = 0;
+  let updated = 0;
+
   for (const mod of INITIAL_MATERIAL_MODULES) {
+    const data = {
+      title: mod.title,
+      description: mod.description,
+      driverTypes: JSON.stringify(mod.driverTypes),
+      externalLinkUrl: mod.externalLinkUrl,
+      externalLinkLabel: mod.externalLinkLabel,
+      pages: JSON.stringify(mod.pages),
+      updatedBy: mod.updatedBy,
+    };
     const existing = await prisma.materialModule.findUnique({ where: { id: mod.id } });
     if (!existing) {
-      await prisma.materialModule.create({
-        data: {
-          id: mod.id,
-          title: mod.title,
-          description: mod.description,
-          driverTypes: JSON.stringify(mod.driverTypes),
-          externalLinkUrl: mod.externalLinkUrl,
-          externalLinkLabel: mod.externalLinkLabel,
-          pages: JSON.stringify(mod.pages),
-          updatedBy: mod.updatedBy,
-        },
-      });
-    } else {
-      await prisma.materialModule.update({
-        where: { id: mod.id },
-        data: {
-          title: mod.title,
-          description: mod.description,
-          driverTypes: JSON.stringify(mod.driverTypes),
-          externalLinkUrl: mod.externalLinkUrl,
-          externalLinkLabel: mod.externalLinkLabel,
-          pages: JSON.stringify(mod.pages),
-          updatedBy: mod.updatedBy,
-        },
-      });
+      await prisma.materialModule.create({ data: { id: mod.id, ...data } });
+      created += 1;
+    } else if (allowUpdate) {
+      await prisma.materialModule.update({ where: { id: mod.id }, data });
+      updated += 1;
     }
   }
-  console.log(`✅ Synced ${INITIAL_MATERIAL_MODULES.length} material modules with authentic ASSA graphics.`);
 
-  // 3. Seed Initial Driver Submissions (Idempotent)
-  const existingSubmissionsCount = await prisma.driverSubmission.count();
-  if (existingSubmissionsCount === 0) {
-    console.log('📝 Seeding initial driver submissions...');
+  console.log(`Material seed complete: ${created} created, ${updated} explicitly updated.`);
+}
+
+async function seedDemoData(): Promise<void> {
+  if (!isEnabled('SEED_DEMO_DATA')) {
+    console.log('Demo submissions and links skipped (SEED_DEMO_DATA is not true).');
+    return;
+  }
+
+  if (await prisma.driverSubmission.count() === 0) {
     for (const sub of INITIAL_SUBMISSIONS) {
       await prisma.driverSubmission.create({
         data: {
@@ -147,13 +126,9 @@ async function main() {
         },
       });
     }
-    console.log(`✅ Seeded ${INITIAL_SUBMISSIONS.length} initial driver submissions.`);
   }
 
-  // 4. Seed Initial Operation Lead Links (Idempotent)
-  const existingLinksCount = await prisma.operationLeadLink.count();
-  if (existingLinksCount === 0) {
-    console.log('🔗 Seeding initial operation lead links...');
+  if (await prisma.operationLeadLink.count() === 0) {
     for (const link of INITIAL_LINKS) {
       await prisma.operationLeadLink.create({
         data: {
@@ -171,16 +146,23 @@ async function main() {
         },
       });
     }
-    console.log(`✅ Seeded ${INITIAL_LINKS.length} initial operation lead links.`);
   }
 
-  console.log('🎉 Seed process completed successfully!');
+  console.log('Demo submissions and links seeded by explicit opt-in.');
+}
+
+async function main(): Promise<void> {
+  console.log('Starting non-destructive database seed.');
+  await seedInitialAdmin();
+  await seedMaterialModules();
+  await seedDemoData();
+  console.log('Seed completed successfully.');
 }
 
 main()
-  .catch((e) => {
-    console.error('❌ Error during database seed:', e);
-    process.exit(1);
+  .catch((error) => {
+    console.error('Seed failed:', error);
+    process.exitCode = 1;
   })
   .finally(async () => {
     await prisma.$disconnect();

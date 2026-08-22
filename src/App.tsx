@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { BookOpen, Circle, RefreshCw, AlertTriangle } from 'lucide-react';
 import { DriverReport, DriverFormData, DriverTypeId, CategoryMaterialsMap, OpLeadUser, AuthSession, UserRole, MaterialSlide } from './types';
-import { INITIAL_OPLEAD_USERS } from './data/mockData';
 import { DriverFlow } from './components/DriverFlow';
 import { OpLeadFlow } from './components/OpLeadFlow';
 import { AdminFlow } from './components/AdminFlow';
@@ -30,7 +29,7 @@ export default function App() {
 
   const [toast, showToast] = useToast();
 
-  // Load all data from PostgreSQL SSOT via API
+  // User management data is loaded only for an authenticated Admin session.
   const loadAllData = useCallback(async () => {
     setIsLoadingData(true);
     setLoadError(null);
@@ -40,21 +39,21 @@ export default function App() {
           console.warn('Failed to load materials from DB:', err);
           return [];
         }),
-        fetchSubmissions().catch((err) => {
-          console.warn('Failed to load submissions from DB:', err);
-          return [];
-        }),
-        fetchUsers().catch((err) => {
-          console.warn('Failed to load users from DB:', err);
-          return [];
-        }),
+        authSession?.user.role === 'OPERATION_LEAD' || authSession?.user.role === 'ADMIN_HEAD_OFFICE'
+          ? fetchSubmissions().catch((err) => {
+              console.warn('Failed to load submissions from DB:', err);
+              return [];
+            })
+          : Promise.resolve([]),
+        authSession?.user.role === 'ADMIN_HEAD_OFFICE'
+          ? fetchUsers().catch((err) => {
+              console.warn('Failed to load users from DB:', err);
+              return [];
+            })
+          : Promise.resolve([]),
       ]);
 
-      if (usersData && usersData.length > 0) {
-        setOpLeadUsers(usersData);
-      } else {
-        setOpLeadUsers(INITIAL_OPLEAD_USERS);
-      }
+      setOpLeadUsers(usersData || []);
 
       // Map DB MaterialModules into CategoryMaterialsMap
       const mappedCategoryMaterials: CategoryMaterialsMap = {
@@ -132,11 +131,11 @@ export default function App() {
       setReports(mappedReports);
     } catch (err: any) {
       console.error('Error loading data:', err);
-      setLoadError(err.message || 'Gagal terhubung ke database Postgres.');
+      setLoadError(err.message || 'Gagal terhubung ke database aplikasi.');
     } finally {
       setIsLoadingData(false);
     }
-  }, []);
+  }, [authSession?.token, authSession?.user.role]);
 
   useEffect(() => {
     loadAllData();
@@ -168,12 +167,12 @@ export default function App() {
       setPendingLoginRole(null);
     }
     showToast(`Selamat datang, ${session.user.displayName}!`);
-    loadAllData();
   };
 
   const handleLogout = async () => {
     await apiLogout();
     setAuthSession(null);
+    setOpLeadUsers([]);
     setRole('DRIVER');
     setPendingLoginRole(null);
     showToast('Sesi telah berakhir. Anda telah keluar.');
@@ -206,7 +205,7 @@ export default function App() {
 
     setReports((prev) => [newReportItem, ...prev]);
 
-    // Save to Postgres DB SSOT
+    // Save to the server-side database SSOT.
     try {
       await saveDriverSubmission({
         driverName: data.nama,

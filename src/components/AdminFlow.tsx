@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, BookOpen, Search, Plus, Pencil, Trash2, Eye, Video, Image as ImageIcon, Filter, ChevronUp, ChevronDown, Sparkles, AlertTriangle, Layers, PlayCircle, Smartphone, FileSpreadsheet, UserPlus, Key, Users, CheckCircle2, XCircle, Copy, MessageSquare, EyeOff, UserCheck, ShieldAlert, Upload, Save, Maximize2 } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Search, Plus, Pencil, Trash2, Eye, Video, Image as ImageIcon, Filter, ChevronUp, ChevronDown, Sparkles, AlertTriangle, Layers, PlayCircle, Smartphone, FileSpreadsheet, UserPlus, Key, Users, CheckCircle2, XCircle, Copy, MessageSquare, UserCheck, ShieldAlert, Upload, Save, Maximize2 } from 'lucide-react';
 import { DriverReport, DriverTypeId, MaterialSlide, CategoryMaterialsMap, OpLeadUser } from '../types';
 import { DRIVER_TYPES, INITIAL_CATEGORY_MATERIALS } from '../data/mockData';
 import { StatusBadge } from './StatusBadge';
 import { DriverPreviewModal } from './DriverPreviewModal';
-import { exportDriverReportsToExcel } from '../utils/exportExcel';
+import { exportDriverReportsToCsv } from '../utils/exportCsv';
 import { saveUserApi, deleteUserApi, resetUserPasswordApi, changeAdminPasswordApi, updateMaterials } from '../services/api';
 
 interface AdminFlowProps {
@@ -44,11 +44,10 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
   const [userCabangFilter, setUserCabangFilter] = useState<string>('all');
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<OpLeadUser | null>(null);
-  const [showPasswordMap, setShowPasswordMap] = useState<Record<string, boolean>>({});
-
   // Reset Password Modal State
   const [resetPasswordUser, setResetPasswordUser] = useState<OpLeadUser | null>(null);
   const [newResetPassword, setNewResetPassword] = useState('');
+  const [isResetComplete, setIsResetComplete] = useState(false);
 
   // Admin Change Password Modal State
   const [isChangeAdminPassOpen, setIsChangeAdminPassOpen] = useState(false);
@@ -83,6 +82,14 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     return { label: 'Sangat Kuat', color: '#10B981', width: '100%', text: 'Password sangat kuat & aman' };
   };
 
+  const generateSecurePassword = () => `Esb!${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}9A`;
+
+  const closeCredentialModal = () => {
+    setResetPasswordUser(null);
+    setNewResetPassword('');
+    setIsResetComplete(false);
+  };
+
   const activeCategoryInfo = DRIVER_TYPES.find((t) => t.id === activeCategory)!;
   const currentSlides = categoryMaterials[activeCategory] || [];
 
@@ -114,10 +121,9 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
   // Quick Reset Password Handlers
   const handleOpenResetPassword = (u: OpLeadUser) => {
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const generatedPass = `OpLead#2026!${randomSuffix}`;
     setResetPasswordUser(u);
-    setNewResetPassword(generatedPass);
+    setNewResetPassword(generateSecurePassword());
+    setIsResetComplete(false);
   };
 
   const handleConfirmResetPassword = async (e: React.FormEvent) => {
@@ -126,18 +132,11 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
     try {
       await resetUserPasswordApi(resetPasswordUser.id, newResetPassword.trim());
-      setOpLeadUsers((prev) =>
-        prev.map((u) =>
-          u.id === resetPasswordUser.id
-            ? { ...u, password: newResetPassword.trim() }
-            : u
-        )
-      );
+      setIsResetComplete(true);
       showToast(`Password untuk ${resetPasswordUser.name} (@${resetPasswordUser.username}) berhasil diperbarui!`);
     } catch (err: any) {
       showToast(`Gagal mereset password: ${err.message}`);
     }
-    setResetPasswordUser(null);
   };
 
   const handleSaveAdminPassword = async (e: React.FormEvent) => {
@@ -146,8 +145,8 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
       showToast("Masukkan password saat ini!");
       return;
     }
-    if (adminPassForm.newPass.length < 6) {
-      showToast("Password baru minimal 6 karakter!");
+    if (adminPassForm.newPass.length < 12) {
+      showToast("Password baru minimal 12 karakter!");
       return;
     }
     if (adminPassForm.newPass !== adminPassForm.confirmPass) {
@@ -168,11 +167,10 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
   // OpLead User Handlers
   const handleOpenCreateUser = () => {
     setEditingUser(null);
-    const randomSuffix = Math.floor(100 + Math.random() * 900);
     setUserForm({
       name: '',
       username: '',
-      password: `OpLead#2026!${randomSuffix}`,
+      password: generateSecurePassword(),
       cabang: 'Head Office Jakarta',
       status: 'Aktif'
     });
@@ -184,7 +182,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     setUserForm({
       name: u.name,
       username: u.username,
-      password: u.password || '',
+      password: '',
       cabang: u.cabang,
       status: u.status
     });
@@ -193,8 +191,12 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
   const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!userForm.name.trim() || !userForm.username.trim() || !userForm.password.trim()) {
-      showToast("Mohon lengkapi Nama, Username, dan Password!");
+    if (!userForm.name.trim() || !userForm.username.trim() || (!editingUser && !userForm.password.trim())) {
+      showToast("Mohon lengkapi Nama, Username, dan Password untuk user baru!");
+      return;
+    }
+    if (userForm.password && userForm.password.length < 12) {
+      showToast("Password minimal 12 karakter!");
       return;
     }
 
@@ -205,7 +207,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
         id: editingUser ? editingUser.id : undefined,
         name: userForm.name.trim(),
         username: cleanedUsername,
-        password: userForm.password.trim(),
+        password: userForm.password.trim() || undefined,
         cabang: userForm.cabang.trim() || 'Cabang Umum',
         status: userForm.status,
       });
@@ -218,6 +220,9 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
       } else {
         setOpLeadUsers((prev) => [savedUser, ...prev]);
         showToast(`Master User OpLead baru "${savedUser.name}" (Username: ${savedUser.username}) berhasil dibuat & tersimpan di DB!`);
+        setResetPasswordUser(savedUser);
+        setNewResetPassword(userForm.password.trim());
+        setIsResetComplete(true);
       }
       setIsUserModalOpen(false);
     } catch (err: any) {
@@ -247,7 +252,6 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
         id: targetUser.id,
         name: targetUser.name,
         username: targetUser.username,
-        password: targetUser.password,
         cabang: targetUser.cabang,
         status: nextStatus,
       });
@@ -260,11 +264,11 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     }
   };
 
-  const togglePasswordVisibility = (id: string) => {
-    setShowPasswordMap((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
   const handleCopyCredentials = (u: OpLeadUser) => {
+    if (!u.password) {
+      showToast('Password tidak disimpan dan hanya tersedia sesaat setelah dibuat atau direset.');
+      return;
+    }
     const appUrl = window.location.href;
     const text = `AKSES E-SMART BOOK DMS OPERATION LEAD\nURL Aplikasi: ${appUrl}\nNama: ${u.name}\nUsername: ${u.username}\nPassword: ${u.password}\nCabang: ${u.cabang}`;
     try {
@@ -274,6 +278,10 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
   };
 
   const handleShareWaCredentials = (u: OpLeadUser) => {
+    if (!u.password) {
+      showToast('Reset password terlebih dahulu untuk membagikan kredensial baru.');
+      return;
+    }
     const appUrl = window.location.href;
     const message = encodeURIComponent(
       `Halo Bapak/Ibu ${u.name},\n\nBerikut adalah Akun Login Akses Resmi e-Smart Book DMS (Master User Operation Lead):\n\n🌐 Link Aplikasi: ${appUrl}\n👤 Username: ${u.username}\n🔑 Password: ${u.password}\n🏢 Cabang/Area: ${u.cabang}\n\nSilakan gunakan akun ini untuk masuk ke dashboard e-Smart Book DMS, membagikan link materi onboarding ke driver baru, dan memantau status persetujuan.\n\nTerima kasih!`
@@ -541,14 +549,14 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    exportDriverReportsToExcel(filteredReports);
-                    showToast(`Rekap ${filteredReports.length} driver berhasil di-export ke Excel`);
+                    exportDriverReportsToCsv(filteredReports);
+                    showToast(`Rekap ${filteredReports.length} driver berhasil diekspor ke CSV aman untuk Excel`);
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-emerald-800 shadow-2xs"
                   style={{ background: "#2F6F4E" }}
-                  title="Export Data Rekap Report Driver ke Excel"
+                  title="Export Data Rekap Report Driver ke CSV untuk Excel"
                 >
-                  <FileSpreadsheet size={15} /> Export Excel
+                  <FileSpreadsheet size={15} /> Export CSV
                 </button>
               </div>
             </div>
@@ -1151,7 +1159,6 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   </thead>
                   <tbody className="divide-y divide-stone-100">
                     {filteredOpLeadUsers.map((u) => {
-                      const isShowPass = showPasswordMap[u.id];
                       return (
                         <tr key={u.id} className="hover:bg-stone-50/80 transition-colors">
                           <td className="py-3 px-3 font-bold text-stone-900">
@@ -1168,19 +1175,9 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                             </span>
                           </td>
                           <td className="py-3 px-3 font-mono">
-                            <div className="flex items-center gap-1.5">
-                              <span className="bg-amber-50 px-2 py-1 rounded text-[11px] text-amber-900 border border-amber-200 font-bold">
-                                {isShowPass ? u.password : '••••••••••••'}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => togglePasswordVisibility(u.id)}
-                                className="p-1 text-stone-500 hover:text-stone-900 rounded"
-                                title={isShowPass ? "Sembunyikan Password" : "Lihat Password"}
-                              >
-                                {isShowPass ? <EyeOff size={14} /> : <Eye size={14} />}
-                              </button>
-                            </div>
+                            <span className="bg-emerald-50 px-2 py-1 rounded text-[11px] text-emerald-800 border border-emerald-200 font-semibold">
+                              Hash tersimpan aman
+                            </span>
                           </td>
                           <td className="py-3 px-3 text-stone-700 font-medium">
                             {u.cabang}
@@ -1212,24 +1209,6 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                                 title="Reset Password Akses OpLead"
                               >
                                 <Key size={12} /> Reset Pass
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleCopyCredentials(u)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50 transition"
-                                title="Salin Akses Credentials"
-                              >
-                                <Copy size={12} /> Salin
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleShareWaCredentials(u)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 transition"
-                                title="Kirim Akun via WhatsApp"
-                              >
-                                <MessageSquare size={12} /> Kirim WA
                               </button>
 
                               <button
@@ -1342,14 +1321,13 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="block text-xs font-medium text-stone-700">
-                    Password Akses *
+                    Password Akses {editingUser ? '(opsional)' : '*'}
                   </label>
                   <button
                     type="button"
                     onClick={() => {
-                      const randomNum = Math.floor(1000 + Math.random() * 9000);
-                      setUserForm({ ...userForm, password: `OpLead#2026!${randomNum}` });
-                      showToast("Password acak berhasil dibuat");
+                      setUserForm({ ...userForm, password: generateSecurePassword() });
+                      showToast("Password acak kuat berhasil dibuat");
                     }}
                     className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
                   >
@@ -1357,13 +1335,13 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   </button>
                 </div>
                 <input
-                  type="text"
+                  type="password"
                   value={userForm.password}
                   onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
-                  placeholder="Password aman"
+                  placeholder={editingUser ? 'Kosongkan jika password tidak diubah' : 'Minimal 12 karakter'}
                   className="w-full rounded-xl border px-3.5 py-2 text-sm font-mono font-bold outline-none transition bg-amber-50/50"
                   style={{ borderColor: "#D8D3C7" }}
-                  required
+                  required={!editingUser}
                 />
                 
                 {/* Live Password Strength Meter */}
@@ -1452,12 +1430,12 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   <Key size={16} />
                 </span>
                 <h3 className="font-display text-base font-bold" style={{ color: "#1C2230" }}>
-                  Reset Password Operation Lead
+                  {isResetComplete ? 'Kredensial Satu Kali' : 'Reset Password Operation Lead'}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setResetPasswordUser(null)}
+                onClick={closeCredentialModal}
                 className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
               >
                 ✕
@@ -1478,11 +1456,9 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   </label>
                   <button
                     type="button"
-                    onClick={() => {
-                      const num = Math.floor(1000 + Math.random() * 9000);
-                      setNewResetPassword(`OpLead#2026!${num}`);
-                    }}
+                    onClick={() => setNewResetPassword(generateSecurePassword())}
                     className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                    disabled={isResetComplete}
                   >
                     🎲 Generasi Ulang
                   </button>
@@ -1494,9 +1470,11 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   className="w-full rounded-xl border px-3.5 py-2 text-sm font-mono font-bold outline-none transition bg-amber-50"
                   style={{ borderColor: "#D8D3C7" }}
                   required
+                  disabled={isResetComplete}
                 />
               </div>
 
+              {isResetComplete && (
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -1513,15 +1491,17 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   <MessageSquare size={14} /> Kirim via WA
                 </button>
               </div>
+              )}
 
               <div className="mt-6 flex items-center justify-end gap-2 border-t pt-4" style={{ borderColor: "#EAE6DB" }}>
                 <button
                   type="button"
-                  onClick={() => setResetPasswordUser(null)}
+                  onClick={closeCredentialModal}
                   className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
                 >
-                  Batal
+                  {isResetComplete ? 'Tutup dan Hapus dari Layar' : 'Batal'}
                 </button>
+                {!isResetComplete && (
                 <button
                   type="submit"
                   className="rounded-xl px-5 py-2 text-xs font-bold text-white transition hover:opacity-95 shadow-xs"
@@ -1529,6 +1509,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                 >
                   Konfirmasi Reset Password
                 </button>
+                )}
               </div>
             </form>
           </div>
@@ -1639,4 +1620,3 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     </div>
   );
 };
-
