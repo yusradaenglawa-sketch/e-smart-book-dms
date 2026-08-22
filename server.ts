@@ -695,9 +695,9 @@ async function initDatabase() {
   fixPermissions();
 
   try {
-    await prisma.$executeRawUnsafe('PRAGMA journal_mode = WAL;');
-    await prisma.$executeRawUnsafe('PRAGMA busy_timeout = 10000;');
-    await prisma.$executeRawUnsafe('PRAGMA synchronous = NORMAL;');
+    await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+    await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
+    await prisma.$queryRawUnsafe('PRAGMA synchronous = NORMAL;');
     const userCount = await prisma.user.count();
     fixPermissions();
     console.log(`✅ SQLite Database connected & verified (WAL journal mode, total users: ${userCount}).`);
@@ -713,6 +713,8 @@ async function initDatabase() {
       const walPath = path.join(prismaDir, 'dev.db-wal');
       const shmPath = path.join(prismaDir, 'dev.db-shm');
 
+      await prisma.$disconnect();
+
       if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
       if (fs.existsSync(walPath)) fs.unlinkSync(walPath);
       if (fs.existsSync(shmPath)) fs.unlinkSync(shmPath);
@@ -721,8 +723,8 @@ async function initDatabase() {
       execSync('npx tsx prisma/seed.ts', { stdio: 'inherit' });
       fixPermissions();
 
-      await prisma.$executeRawUnsafe('PRAGMA journal_mode = WAL;');
-      await prisma.$executeRawUnsafe('PRAGMA busy_timeout = 10000;');
+      await prisma.$queryRawUnsafe('PRAGMA journal_mode = WAL;');
+      await prisma.$queryRawUnsafe('PRAGMA busy_timeout = 10000;');
       console.log('✅ SQLite Database successfully auto-repaired and seeded.');
     } catch (repairErr) {
       console.error('❌ Failed to auto-repair database:', repairErr);

@@ -275,7 +275,7 @@ export default function App() {
                 <RefreshCw size={12} className={isLoadingData ? 'animate-spin text-amber-600' : ''} />
                 <span>SINKRONISASI DB</span>
               </button>
-              <span className="hidden sm:inline">v2.5.0 • PT Logistics Fleet System</span>
+              <span className="hidden sm:inline"></span>
             </div>
           </div>
         )}
