@@ -91,7 +91,7 @@ export const DriverPreviewModal: React.FC<DriverPreviewModalProps> = ({
             {/* Simulated App Header */}
             <div className="mb-4 flex items-center justify-between border-b pb-3 border-stone-300">
               <span className="text-xs font-mono font-bold text-amber-700 uppercase tracking-wider">
-                e-Smart Book Driver
+                e-Smart Book DMS Driver
               </span>
               <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-semibold text-amber-800">
                 {isFinalStep ? "Langkah 2: Surat Pernyataan" : `Slide ${currentSlideIndex + 1} dari ${totalSlides}`}
@@ -111,7 +111,7 @@ export const DriverPreviewModal: React.FC<DriverPreviewModalProps> = ({
                 </div>
 
                 {/* Media Component */}
-                <MediaBlock type={currentSlide.media} label={currentSlide.mediaLabel} />
+                <MediaBlock type={currentSlide.media} label={currentSlide.mediaLabel} mediaUrl={currentSlide.mediaUrl} />
 
                 {/* Body Text */}
                 <p className="text-xs leading-relaxed text-stone-800">

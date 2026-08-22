@@ -66,3 +66,82 @@ export interface OpLeadUser {
   createdAt: string;
 }
 
+export type UserRole = 'DRIVER' | 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE';
+
+export interface AuthUser {
+  username: string;
+  role: 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE';
+  displayName: string;
+}
+
+export interface AuthSession {
+  token: string;
+  user: AuthUser;
+  expiresAt: number; // epoch ms
+}
+
+export interface MaterialPage {
+  pageNumber: number;
+  title: string;
+  body: string;
+  bulletPoints?: string[];
+  mediaType?: 'image' | 'video';
+  mediaLabel?: string;
+  mediaUrl?: string;
+  calloutText?: string;
+  layout?: SlideLayout;
+}
+
+export interface MaterialModuleData {
+  id?: string;
+  title: string;
+  description: string;
+  driverTypes: string[] | string;
+  externalLinkUrl?: string | null;
+  externalLinkLabel?: string | null;
+  pages: MaterialPage[];
+  updatedAt?: string;
+  updatedBy: string;
+}
+
+export interface DriverSubmissionData {
+  id?: string;
+  refCode: string;
+  driverName: string;
+  nikKtp: string;
+  noHp: string;
+  driverType: string;
+  cabangHub: string;
+  tanggalLahir?: string | null;
+  alamatLengkap?: string | null;
+  jabatan?: string | null;
+  kotaPenempatan?: string | null;
+  operationLeadName?: string | null;
+  progressPercent: number;
+  currentPageIndex: number;
+  totalPages: number;
+  isCompleted: boolean;
+  isSigned: boolean;
+  signedAt?: string | null;
+  signatureUrl?: string | null;
+  startedAt: string;
+  completedAt?: string | null;
+  readingDurationMinutes?: number | null;
+  suratPernyataanData?: Record<string, boolean> | null;
+}
+
+export interface OperationLeadLinkData {
+  id?: string;
+  token: string;
+  operationLeadName: string;
+  cabangHub: string;
+  driverType: string;
+  selectedModuleIds?: string[] | null;
+  selectedModuleTitles?: string[] | null;
+  targetDriverName?: string | null;
+  targetDriverHp?: string | null;
+  createdAt: string;
+  status: string;
+  submissionCount: number;
+}
+

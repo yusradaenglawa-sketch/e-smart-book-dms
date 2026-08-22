@@ -1,32 +1,189 @@
-import React, { useState } from 'react';
-import { BookOpen, MapPin, Send, ShieldCheck, Circle } from 'lucide-react';
-import { DriverReport, DriverFormData, DriverTypeId, CategoryMaterialsMap, OpLeadUser } from './types';
-import { INITIAL_REPORT, INITIAL_CATEGORY_MATERIALS, INITIAL_OPLEAD_USERS } from './data/mockData';
+import React, { useState, useEffect, useCallback } from 'react';
+import { BookOpen, Circle, RefreshCw, AlertTriangle } from 'lucide-react';
+import { DriverReport, DriverFormData, DriverTypeId, CategoryMaterialsMap, OpLeadUser, AuthSession, UserRole, MaterialSlide } from './types';
+import { INITIAL_OPLEAD_USERS } from './data/mockData';
 import { DriverFlow } from './components/DriverFlow';
 import { OpLeadFlow } from './components/OpLeadFlow';
 import { AdminFlow } from './components/AdminFlow';
 import { DriverDetailModal } from './components/DriverDetailModal';
 import { Toast, useToast } from './components/Toast';
-
-const ROLES = [
-  { id: "driver", label: "Driver Baru", icon: MapPin, sub: "Baca materi & tanda tangan" },
-  { id: "oplead", label: "Operation Lead", icon: Send, sub: "Bagikan link & pantau" },
-  { id: "admin", label: "Admin Head Office", icon: ShieldCheck, sub: "Kelola materi & report" },
-];
+import { Navbar } from './components/Navbar';
+import { LoginPage } from './components/LoginPage';
+import { getStoredSession, logout as apiLogout, fetchMaterials, fetchSubmissions, saveDriverSubmission, fetchUsers } from './services/api';
 
 export default function App() {
-  const [role, setRole] = useState<string>("driver");
-  const [reports, setReports] = useState<DriverReport[]>(INITIAL_REPORT);
-  const [categoryMaterials, setCategoryMaterials] = useState<CategoryMaterialsMap>(INITIAL_CATEGORY_MATERIALS);
-  const [opLeadUsers, setOpLeadUsers] = useState<OpLeadUser[]>(INITIAL_OPLEAD_USERS);
+  const [role, setRole] = useState<UserRole>('DRIVER');
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() => getStoredSession());
+  const [pendingLoginRole, setPendingLoginRole] = useState<UserRole | null>(null);
+
+  const [reports, setReports] = useState<DriverReport[]>([]);
+  const [categoryMaterials, setCategoryMaterials] = useState<CategoryMaterialsMap>({
+    passenger: [],
+    trade: [],
+    mining: [],
+  });
+  const [opLeadUsers, setOpLeadUsers] = useState<OpLeadUser[]>([]);
   const [selectedDriverForModal, setSelectedDriverForModal] = useState<DriverReport | null>(null);
+
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   const [toast, showToast] = useToast();
 
-  const handleCompleteDriver = (data: DriverFormData, typeId: DriverTypeId) => {
+  // Load all data from PostgreSQL SSOT via API
+  const loadAllData = useCallback(async () => {
+    setIsLoadingData(true);
+    setLoadError(null);
+    try {
+      const [modulesData, submissionsData, usersData] = await Promise.all([
+        fetchMaterials().catch((err) => {
+          console.warn('Failed to load materials from DB:', err);
+          return [];
+        }),
+        fetchSubmissions().catch((err) => {
+          console.warn('Failed to load submissions from DB:', err);
+          return [];
+        }),
+        fetchUsers().catch((err) => {
+          console.warn('Failed to load users from DB:', err);
+          return [];
+        }),
+      ]);
+
+      if (usersData && usersData.length > 0) {
+        setOpLeadUsers(usersData);
+      } else {
+        setOpLeadUsers(INITIAL_OPLEAD_USERS);
+      }
+
+      // Map DB MaterialModules into CategoryMaterialsMap
+      const mappedCategoryMaterials: CategoryMaterialsMap = {
+        passenger: [],
+        trade: [],
+        mining: [],
+      };
+
+      modulesData.forEach((mod) => {
+        const dTypes = Array.isArray(mod.driverTypes) ? mod.driverTypes : [mod.driverTypes];
+        const slides: MaterialSlide[] = (mod.pages || []).map((p, idx) => ({
+          id: `${mod.id || 'mod'}-slide-${p.pageNumber || idx + 1}`,
+          slideNumber: p.pageNumber || idx + 1,
+          title: p.title || mod.title,
+          body: p.body || '',
+          bulletPoints: p.bulletPoints || [],
+          media: p.mediaType === 'video' ? 'video' : 'image',
+          mediaLabel: p.mediaLabel || mod.title,
+          mediaUrl: p.mediaUrl || '',
+          calloutText: p.calloutText || '',
+          layout: p.layout || 'standard',
+        }));
+
+        if (dTypes.includes('passenger') || dTypes.includes('ALL')) {
+          mappedCategoryMaterials.passenger.push(...slides);
+        }
+        if (dTypes.includes('trade') || dTypes.includes('ALL')) {
+          mappedCategoryMaterials.trade.push(...slides);
+        }
+        if (dTypes.includes('mining') || dTypes.includes('ALL')) {
+          mappedCategoryMaterials.mining.push(...slides);
+        }
+      });
+
+      setCategoryMaterials(mappedCategoryMaterials);
+
+      // Map DB DriverSubmissions into DriverReport[]
+      const mappedReports: DriverReport[] = submissionsData.map((sub, idx) => {
+        const typeLabelMap: Record<string, string> = {
+          passenger: 'Driver Passenger',
+          trade: 'Driver Trade Assistant',
+          mining: 'Driver Mining',
+        };
+
+        const typeId: DriverTypeId = (sub.driverType as DriverTypeId) || 'passenger';
+
+        let status: DriverReport['status'] = 'Belum Mulai';
+        if (sub.isSigned) {
+          status = 'Selesai';
+        } else if (sub.isCompleted) {
+          status = 'Menunggu TTD';
+        } else if (sub.progressPercent > 0) {
+          status = 'Sedang Membaca';
+        }
+
+        return {
+          id: idx + 1,
+          name: sub.driverName,
+          nik: sub.nikKtp,
+          type: typeLabelMap[typeId] || sub.driverType,
+          typeId,
+          oplead: sub.operationLeadName || 'Andi Prasetyo',
+          joined: sub.startedAt ? new Date(sub.startedAt).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) : '-',
+          status,
+          noSim: '-',
+          telp: sub.noHp,
+          tglLahir: sub.tanggalLahir || undefined,
+          alamat: sub.alamatLengkap || undefined,
+          cabang: sub.cabangHub,
+          signedAt: sub.signedAt || undefined,
+          signatureDataUrl: sub.signatureUrl || undefined,
+        };
+      });
+
+      setReports(mappedReports);
+    } catch (err: any) {
+      console.error('Error loading data:', err);
+      setLoadError(err.message || 'Gagal terhubung ke database Postgres.');
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAllData();
+  }, [loadAllData]);
+
+  // Handle Role Selection (Triggers Login if unauthenticated)
+  const handleSelectRole = (targetRole: UserRole) => {
+    if (targetRole === 'DRIVER') {
+      setRole('DRIVER');
+      setPendingLoginRole(null);
+      return;
+    }
+
+    // Check if session exists and role matches
+    if (authSession && authSession.user.role === targetRole) {
+      setRole(targetRole);
+      setPendingLoginRole(null);
+      return;
+    }
+
+    // Otherwise show login modal for target role
+    setPendingLoginRole(targetRole);
+  };
+
+  const handleLoginSuccess = (session: AuthSession) => {
+    setAuthSession(session);
+    if (pendingLoginRole) {
+      setRole(pendingLoginRole);
+      setPendingLoginRole(null);
+    }
+    showToast(`Selamat datang, ${session.user.displayName}!`);
+    loadAllData();
+  };
+
+  const handleLogout = async () => {
+    await apiLogout();
+    setAuthSession(null);
+    setRole('DRIVER');
+    setPendingLoginRole(null);
+    showToast('Sesi telah berakhir. Anda telah keluar.');
+  };
+
+  const handleCompleteDriver = async (data: DriverFormData, typeId: DriverTypeId) => {
     const typeLabelMap: Record<DriverTypeId, string> = {
-      passenger: "Driver Passenger",
-      trade: "Driver Trade Assistant",
-      mining: "Driver Mining"
+      passenger: 'Driver Passenger',
+      trade: 'Driver Trade Assistant',
+      mining: 'Driver Mining',
     };
 
     const newReportItem: DriverReport = {
@@ -35,25 +192,44 @@ export default function App() {
       nik: data.nik,
       type: typeLabelMap[typeId],
       typeId: typeId,
-      oplead: "Andi Prasetyo",
+      oplead: 'Andi Prasetyo',
       joined: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }),
-      status: "Selesai",
+      status: 'Selesai',
       noSim: data.noSim,
       telp: data.telp,
       tglLahir: data.tglLahir,
       alamat: data.alamat,
       cabang: data.cabang,
-      signedAt: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + " WIB",
-      signatureDataUrl: data.signatureDataUrl
+      signedAt: new Date().toLocaleString('id-ID', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' WIB',
+      signatureDataUrl: data.signatureDataUrl,
     };
 
     setReports((prev) => [newReportItem, ...prev]);
+
+    // Save to Postgres DB SSOT
+    try {
+      await saveDriverSubmission({
+        driverName: data.nama,
+        nikKtp: data.nik,
+        noHp: data.telp,
+        driverType: typeId,
+        cabangHub: data.cabang,
+        tanggalLahir: data.tglLahir,
+        alamatLengkap: data.alamat,
+        isCompleted: true,
+        isSigned: true,
+        signedAt: newReportItem.signedAt,
+        signatureUrl: data.signatureDataUrl,
+        progressPercent: 100,
+      });
+      showToast('Surat Pernyataan berhasil disimpan ke Database Postgres!');
+    } catch (err: any) {
+      showToast(`Warning: Gagal menyimpan ke server: ${err.message}`);
+    }
   };
 
-  const currentRoleObj = ROLES.find((r) => r.id === role) || ROLES[0];
-
   return (
-    <div style={{ fontFamily: "var(--font-body)", background: "#F7F5F0", minHeight: "100vh" }} className="min-h-screen w-full">
+    <div style={{ fontFamily: 'var(--font-body)', background: '#F7F5F0', minHeight: '100vh' }} className="min-h-screen w-full">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
         :root {
@@ -69,81 +245,86 @@ export default function App() {
 
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         {/* Top Header Navigation */}
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl shadow-xs" style={{ background: "#1C2230" }}>
-              <BookOpen size={20} style={{ color: "#E8A33D" }} />
-            </div>
-            <div>
-              <h1 className="font-display text-xl font-bold leading-none tracking-tight" style={{ color: "#1C2230" }}>
-                e-Smart Book
-              </h1>
-              <p className="mt-1 text-xs font-medium" style={{ color: "#8A8270" }}>
-                Onboarding &amp; Surat Pernyataan Driver Baru
-              </p>
+        <Navbar
+          currentRole={role}
+          onSelectRole={handleSelectRole}
+          authSession={authSession}
+          onLogout={handleLogout}
+        />
+
+        {/* System Info Banner & Reload Button (Visible to Staff) */}
+        {role !== 'DRIVER' && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <span
+              className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium"
+              style={{ background: '#FBEBD2', color: '#8A5B14' }}
+            >
+              <Circle size={6} fill="#E8A33D" style={{ color: '#E8A33D' }} />
+              <span>
+                SSOT Mode — Postgres DB Connected ({`Logged in as ${authSession?.user.displayName || 'Staff'}`})
+              </span>
+            </span>
+
+            <div className="flex items-center gap-3 text-xs font-mono" style={{ color: '#8A8270' }}>
+              <button
+                type="button"
+                onClick={loadAllData}
+                disabled={isLoadingData}
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1 font-sans font-semibold text-stone-700 hover:bg-stone-50 transition"
+              >
+                <RefreshCw size={12} className={isLoadingData ? 'animate-spin text-amber-600' : ''} />
+                <span>SINKRONISASI DB</span>
+              </button>
+              <span className="hidden sm:inline">v2.5.0 • PT Logistics Fleet System</span>
             </div>
           </div>
+        )}
 
-          <div className="flex rounded-xl border p-1 shadow-2xs" style={{ borderColor: "#D8D3C7", background: "#fff" }}>
-            {ROLES.map((r) => {
-              const Icon = r.icon;
-              const active = role === r.id;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setRole(r.id)}
-                  className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition-all"
-                  style={active ? { background: "#1C2230", color: "#fff" } : { color: "#6B6558" }}
-                >
-                  <Icon size={14} /> {r.label}
-                </button>
-              );
-            })}
+        {/* Database Load Error Alert */}
+        {loadError && (
+          <div className="mt-4 flex items-center justify-between rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900 shadow-2xs">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={18} className="text-rose-600 shrink-0" />
+              <span><strong>Koneksi Database Gagal:</strong> {loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadAllData}
+              className="rounded-lg bg-rose-700 px-3 py-1 font-bold text-white hover:bg-rose-800 transition"
+            >
+              Coba Lagi
+            </button>
           </div>
-        </header>
-
-        {/* Demo Indicator Pill */}
-        <div className="mt-4 flex items-center justify-between">
-          <span
-            className="inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-medium"
-            style={{ background: "#FBEBD2", color: "#8A5B14" }}
-          >
-            <Circle size={6} fill="#E8A33D" style={{ color: "#E8A33D" }} /> Mode Demo — Menampilkan alur {currentRoleObj.sub.toLowerCase()}
-          </span>
-
-          <span className="text-xs font-mono hidden sm:inline" style={{ color: "#8A8270" }}>
-            v2.4.0 • PT Logistics Fleet System
-          </span>
-        </div>
+        )}
 
         {/* Dynamic View Role Content */}
         <main className="mt-6">
-          {role === "driver" && (
-            <DriverFlow 
+          {role === 'DRIVER' && (
+            <DriverFlow
               categoryMaterials={categoryMaterials}
-              showToast={showToast} 
-              onCompleteDriver={handleCompleteDriver} 
+              showToast={showToast}
+              onCompleteDriver={handleCompleteDriver}
             />
           )}
 
-          {role === "oplead" && (
-            <OpLeadFlow 
-              report={reports} 
+          {role === 'OPERATION_LEAD' && (
+            <OpLeadFlow
+              report={reports}
               opLeadUsers={opLeadUsers}
-              showToast={showToast} 
+              authSession={authSession}
+              showToast={showToast}
               onSelectDriver={(d) => setSelectedDriverForModal(d)}
             />
           )}
 
-          {role === "admin" && (
-            <AdminFlow 
-              report={reports} 
+          {role === 'ADMIN_HEAD_OFFICE' && (
+            <AdminFlow
+              report={reports}
               categoryMaterials={categoryMaterials}
               setCategoryMaterials={setCategoryMaterials}
               opLeadUsers={opLeadUsers}
               setOpLeadUsers={setOpLeadUsers}
-              showToast={showToast} 
+              showToast={showToast}
               onSelectDriver={(d) => setSelectedDriverForModal(d)}
             />
           )}
@@ -156,9 +337,17 @@ export default function App() {
         onClose={() => setSelectedDriverForModal(null)}
       />
 
+      {/* Login Modal for OpLead / Admin Authentication */}
+      {pendingLoginRole && (
+        <LoginPage
+          targetRole={pendingLoginRole as 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE'}
+          onLoginSuccess={handleLoginSuccess}
+          onCancel={() => setPendingLoginRole(null)}
+        />
+      )}
+
       {/* Floating Toast Notification */}
       <Toast toast={toast} />
     </div>
   );
 }
-

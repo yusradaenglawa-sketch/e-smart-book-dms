@@ -1,4 +1,5 @@
 import { DriverTypeOption, MaterialSlide, DriverTypeId, CategoryMaterialsMap, DriverReport, DriverStatus, OpLeadUser } from '../types';
+import { ASSA_VISUALS } from './materialVisuals';
 
 export const DRIVER_TYPES: DriverTypeOption[] = [
   { 
@@ -26,62 +27,154 @@ export const INITIAL_CATEGORY_MATERIALS: CategoryMaterialsMap = {
     {
       id: "pass-1",
       slideNumber: 1,
-      title: "Selamat Datang & Etika Pelayanan Penumpang",
-      body: "Selamat bergabung sebagai Driver Passenger armada operasional. Tugas utama Anda adalah menyajikan perjalanan aman, tepat waktu, dan nyaman bagi karyawan serta tamu perusahaan.",
+      title: "BAB I - Standarisasi Penampilan Pengemudi ASSA Rent",
+      body: "Dalam materi ini menampilkan standar penampilan pengemudi ASSA. Tujuan materi ini adalah agar pengemudi mengetahui standar penampilan pengemudi ASSA Rent:",
       bulletPoints: [
-        "Menjaga kebersihan & kerapihan interior kendaraan setiap hari.",
-        "Bersikap ramah, sopan, dan menjaga kerahasiaan percakapan penumpang.",
-        "Datang 15 menit lebih awal dari jadwal penjemputan yang ditentukan."
+        "1. Postur Tubuh Proporsional: Tinggi badan tidak terlalu tinggi atau pendek, serta berat badan tidak terlalu gemuk atau kurus.",
+        "2. Rambut Rapi: Rambut depan tidak menutupi kening atau wajah, tidak menyentuh daun telinga, rambut belakang tidak melebihi kerah baju, dan tidak bertopi.",
+        "3. Pakaian Seragam Bersih & Rapi: Pakaian seragam disetrika rapi dan tidak kusut, memakai aksesoris secukupnya (jam tangan & cincin), serta sepatu hitam bersih dan rapi."
       ],
       media: "image",
-      mediaLabel: "Ilustrasi Etika & Kebersihan Kendaraan Penumpang",
-      calloutText: "Penting: Dilarang merokok atau menyalakan wewangian berlebih di dalam kabin penumpang.",
-      layout: "split-media"
+      mediaLabel: "Standarisasi Penampilan Pengemudi ASSA Rent (Postur, Rambut, Seragam & Sepatu)",
+      mediaUrl: ASSA_VISUALS.passengerBab1Penampilan,
+      calloutText: "Standar ASSA: Penampilan rapi, bersih, dan wangi mencerminkan mutu pengemudi profesional ASSA Rent.",
+      layout: "standard"
     },
     {
       id: "pass-2",
       slideNumber: 2,
-      title: "SOP Keselamatan & Sabuk Pengaman",
-      body: "Keselamatan jiwa penumpang adalah prioritas tertinggi. Sebelum memindahkan tuas transmisi, pastikan seluruh kondisi keamanan fisik dan administrasi kendaraan sudah diverifikasi.",
+      title: "BAB II - Sebelum Melayani (Pre-Drive Check Metode BALOK)",
+      body: "Lakukan pengecekan kendaraan sebelum melakukan perjalanan (Pre Drive Check) dengan menggunakan metode BALOK dan perawatan 5 menit:",
       bulletPoints: [
-        "Wajib memastikan seluruh penumpang memakai sabuk pengaman.",
-        "Pemeriksaan rutin tekanan angin ban, rem, dan lampu penerangan.",
-        "Dilarang keras mengoperasikan ponsel atau menerima panggilan saat menyetir."
+        "B (Kondisi Body & Ban): Memeriksa bodi kendaraan apakah dalam keadaan baik, memeriksa kondisi tapak dan dinding ban, serta memeriksa tekanan angin pada ban depan, belakang, dan ban serep.",
+        "A (Pemeriksaan Kondisi Air): Memastikan air radiator dalam keadaan cukup dan memastikan air wiper terisi sesuai batas standar.",
+        "L (Pemeriksaan Listrik): Memeriksa kondisi lampu-lampu kendaraan dalam keadaan menyala dengan baik, serta memeriksa kutub positif dan negatif aki/baterai dalam kondisi baik.",
+        "O (Pemeriksaan Oli): Melakukan pengecekan pada level oli mesin, memeriksa oli power steering, dan memastikan oli rem dalam keadaan cukup.",
+        "K (Kelengkapan & Kertas): Memeriksa kelengkapan surat kendaraan (STNK) dan SIM, memeriksa kelengkapan kunci dan dongkrak serta segitiga pengaman, dan ketersediaan kotak P3K."
       ],
-      media: "video",
-      mediaLabel: "Video Peragaan Simulasi Berkendara Aman & Defensif",
-      calloutText: "SOP Wajib: Kecepatan di jalan tol maksimal 80 km/jam demi kenyamanan penumpang.",
+      media: "image",
+      mediaLabel: "Infografis 5 Langkah Pre-Drive Check Metode BALOK Kendaraan Penumpang ASSA",
+      mediaUrl: ASSA_VISUALS.passengerBab2PreDriveBalok,
+      calloutText: "SOP Wajib: Lakukan pemeriksaan BALOK selama 5 menit setiap pagi sebelum unit melayani penumpang.",
       layout: "standard"
     },
     {
       id: "pass-3",
       slideNumber: 3,
-      title: "Prosedur Navigasi & Rute Perjalanan",
-      body: "Mengoptimalkan rute perjalanan untuk efisiensi waktu perjalanan dan penghematan konsumsi bahan bakar operasional.",
+      title: "BAB III - Saat Melayani (Sikap & Perilaku Pengemudi)",
+      body: "Dalam materi ini disampaikan sikap atau perilaku pengemudi saat melayani pelanggan / sedang bertugas, agar pelanggan merasa puas dan merasa nyaman atas pelayanan kita:",
       bulletPoints: [
-        "Memeriksa kemacetan rute via aplikasi peta digital sebelum berangkat.",
-        "Konfirmasi titik jemput dan titik antar kepada PIC penumpang.",
-        "Menyimpan struk tol dan BBM untuk pelaporan klaim operasional resmi."
+        "1. Selalu memberi salam dan sapa serta berinisiatif untuk membantu pelanggan membawa barang dan membukakan pintu.",
+        "2. Menanyakan tujuan serta memastikan rute jalan yang akan dilalui.",
+        "3. Driver harus mengerti dan memahami wilayah dengan baik (memahami jalan, tempat-tempat penting, gedung pemerintahan, perkantoran, dan tempat-tempat hiburan).",
+        "4. Mengerti dan berinisiatif terhadap kebutuhan pelanggan (mengecilkan volume radio pada saat customer menerima telepon, memastikan temperatur suhu AC sesuai kebutuhan pelanggan).",
+        "5. Pengemudi memahami pentingnya menjaga kepercayaan pelanggan, dengan selalu menjaga rahasia pelanggan.",
+        "6. Pengemudi memahami pentingnya menjaga kenyamanan pelanggan, dengan selalu tidak banyak bicara, mendengarkan dengan seksama, tidak menyela customer, dan menjawab pertanyaan pelanggan seperlunya.",
+        "7. Pengemudi memahami pentingnya sikap proaktif selama melayani pelanggan, dalam berbagai situasi dan kondisi (inisiatif membantu walaupun tidak diminta)."
       ],
       media: "image",
-      mediaLabel: "Diagram Rute & Prosedur Laporan BBM Digital",
-      calloutText: "Gunakan jalur aman yang direkomendasikan sistem navigasi.",
-      layout: "bullet-list"
+      mediaLabel: "Sikap & Perilaku Pengemudi ASSA Saat Melayani Pelanggan",
+      mediaUrl: ASSA_VISUALS.passengerBab3SaatMelayani,
+      calloutText: "Integritas: Dilarang membocorkan rahasia percakapan atau dokumen pelanggan yang Anda dengar/lihat di dalam mobil.",
+      layout: "standard"
     },
     {
       id: "pass-4",
       slideNumber: 4,
-      title: "Prosedur Tanggap Darurat di Jalan",
-      body: "Langkah penanganan jika terjadi kendala mesin, kemacetan parah, atau kondisi darurat medis penumpang saat dalam perjalanan.",
+      title: "BAB IV & V - Setelah Melayani & Penjemputan di Bandara",
+      body: "Panduan tata krama pengemudi setelah selesai melayani pelanggan serta standarisasi penjemputan resmi tamu/karyawan di Bandara (Airport Pickup):",
       bulletPoints: [
-        "Nyalakan lampu hazard dan tepi kendaraan di area aman.",
-        "Segera hubungi Operation Lead dan layanan derek resmi perusahaan.",
-        "Pastikan penumpang dipindahkan ke kendaraan pengganti dengan aman."
+        "BAB IV (Setelah Melayani) - Poin 1: Menolak dengan sopan uang tip yang diberikan oleh pelanggan.",
+        "BAB IV (Setelah Melayani) - Poin 2: Pengemudi selalu berinisiatif untuk turun dan membukakan pintu mobil serta membantu menurunkan barang bawaan.",
+        "BAB IV (Setelah Melayani) - Poin 3: Berjabat tangan dan selalu mengucapkan “terima kasih” pada saat selesai melayani pelanggan.",
+        "BAB V (Bandara) - Poin 1: Melakukan konfirmasi tentang jadwal kedatangan pelanggan, memastikan jadwal kedatangan pesawat sesuai dengan layar informasi, dan menunggu di area yang mudah dilihat pelanggan.",
+        "BAB V (Bandara) - Poin 2: Membawa papan petunjuk nama pelanggan (Paging Board ASSA) ketika melakukan penjemputan di bandara.",
+        "BAB V (Bandara) - Poin 3: Memperkenalkan diri, menawarkan bantuan serta membawakan barang-barang pelanggan, menyarankan pelanggan agar menunggu di satu tempat yang telah ditentukan, kemudian driver segera mengambil mobil di tempat parkir."
       ],
-      media: "video",
-      mediaLabel: "Video Prosedur Penanganan Darurat Penumpang",
-      calloutText: "Laporan insiden wajib dikirimkan maksimal 1x24 jam setelah kejadian.",
-      layout: "full-media"
+      media: "image",
+      mediaLabel: "Standarisasi Setelah Melayani & Penjemputan Tamu di Bandara (Paging Board ASSA)",
+      mediaUrl: ASSA_VISUALS.passengerBab4Dan5Airport,
+      calloutText: "Prosedur Bandara: Gunakan papan nama resmi ASSA, sambut tamu dengan ramah, dan ambil mobil di parkir agar tamu tidak menunggu lama di pick-up zone.",
+      layout: "standard"
+    },
+    {
+      id: "pass-5",
+      slideNumber: 5,
+      title: "BAB VI - Defensive Driving & Formula SEE-EVALUATE-EXECUTE",
+      body: "Defensive Driving adalah perilaku mengemudi yang mampu mengidentifikasi, mengantisipasi dan menghindari setiap potensi bahaya selama mengemudi, sehingga selamat sampai tujuan.",
+      bulletPoints: [
+        "Tujuan Defensive Driving: a) Agar tidak menjadi penyebab kecelakaan, b) Agar tidak terlibat dalam kecelakaan, c) Agar tidak menjadi pemicu terjadinya kecelakaan.",
+        "4 Karakter Pengemudi: Aggressive Driving, Basic Driving, Safety Driving, dan Defensive Driving.",
+        "4 Faktor Defensive Driving: Kewaspadaan, Keputusan, Keahlian, dan Pengetahuan.",
+        "Persiapan Pengemudi: Kondisi Fisik prima, Kondisi Emosional stabil, serta Dokumen dan identitas diri lengkap.",
+        "Pengetahuan Dasar: Pengaturan posisi duduk, kaca spion, pemakaian safety belt, pengaturan transmisi, teknik pengereman, pengetahuan tentang Blindspot, Blind area, dan C-pillar blindspot.",
+        "Formula Pencegahan Bahaya: SEE (Melihat potensi bahaya), EVALUATE (Berpikir cara mencegahnya), EXECUTE (Bertindak tepat pada waktunya).",
+        "Aturan Jarak Iring 3 Detik (Three Second Rule): Ucapkan 'Seribu dan satu, Seribu dan dua, Seribu dan tiga' saat kendaraan depan melewati benda statis (tiang listrik/pohon/rambu). Jika Anda tiba setelah selesai mengucapkan, jarak iring relatif aman.",
+        "Kondisi Khusus: Apabila cahaya gelap, cuaca hujan, jalan licin atau ukuran kendaraan besar, tambahkan jarak iring menjadi Aturan 5 Detik atau Lebih."
+      ],
+      media: "image",
+      mediaLabel: "Defensive Driving: Formula SEE-EVALUATE-EXECUTE & Simulasi 3-Second Rule",
+      mediaUrl: ASSA_VISUALS.passengerBab6DefensiveDriving,
+      calloutText: "Fakta Keselamatan: Lengah 1 detik saat kecepatan 40 km/jam sama dengan menempuh jarak 11 meter tanpa kesadaran!",
+      layout: "standard"
+    },
+    {
+      id: "pass-6",
+      slideNumber: 6,
+      title: "BAB VI (Lanjutan) - Tips Mendahului, Parkir, Tanjakan, Turunan & Blindspot",
+      body: "Langkah-langkah teknis berkendara aman dalam berbagai manuver dan kondisi medan jalan:",
+      bulletPoints: [
+        "Tips Mendahului: Pastikan mampu & aman, atur jarak aman, cek arah depan & belakang/blindspot, beri isyarat sign kanan (+ klakson jika perlu), tambah kecepatan, setelah lewat beri isyarat sign kiri, pastikan jarak iring aman, matikan sign, dan kembali ke lajur semula secara halus.",
+        "Tips Berhenti & Parkir: Perhatikan rambu larangan stop/parkir, cari tempat aman dan tidak mengganggu. Jarak parkir aman: Selebar daun pintu ditambah satu jengkal (parkir diagonal/vertikal), 3/4 panjang kendaraan (parkir paralel). Gunakan rem tangan.",
+        "Larangan Saat Parkir: DILARANG TIDUR DAN MENYALAKAN AC saat menunggu di dalam kendaraan (bahaya fatal gas CO). DILARANG MEROKOK di dalam kendaraan.",
+        "Tips di Tanjakan: Gunakan gigi sesuai tanjakan, pindah gigi cepat & halus, hindari engine knocking, dan waspada kendaraan berlawanan saat mencapai puncak.",
+        "Tips di Turunan: Gunakan gigi sesuai turunan, JANGAN SEKALI-KALI GIGI NETRAL di turunan, waspada laju terlalu cepat, dan posisikan kaki siaga di pedal rem.",
+        "Tips Mundur & Blindspot: Jangan mundur kecuali benar-benar perlu. Periksa kaca spion setiap 5-10 detik, tengok ke belakang bila perlu, atau minta pemandu di area ramai.",
+        "Bahaya Mengantuk & Alkohol: Waspada tanda kantuk (susah fokus, sering kedip, kepala berat, menguap, melenceng jalur). Wajib istirahat. Dilarang konsumsi obat pemicu kantuk atau alkohol."
+      ],
+      media: "image",
+      mediaLabel: "Tips Mendahului, Standar Jarak Parkir, Larangan Tidur AC & Blindspot",
+      mediaUrl: ASSA_VISUALS.passengerBab6MendahuluiDanParkir,
+      calloutText: "Peringatan Nyawa: Dilarang tidur dengan mesin dan AC menyala saat menunggu di dalam mobil!",
+      layout: "standard"
+    },
+    {
+      id: "pass-7",
+      slideNumber: 7,
+      title: "BAB VII - Disiplin & Etika Berlalu Lintas (UULAJ No. 22/2009)",
+      body: "Disiplin berlalu lintas adalah kondisi sikap mental pengguna jalan yang selalu memperhatikan dan mengikuti aturan perundang-undangan (UULAJ No. 22/2009) demi menjamin kondisi lalu lintas yang lancar, aman, dan nyaman.",
+      bulletPoints: [
+        "Konsekuensi Tidak Disiplin: Terjadi kemacetan, ditilang polisi, dan terjadi kecelakaan lalu lintas.",
+        "4 Macam Rambu (KM 17/1991): 1) Rambu Peringatan (Kuning) menyatakan bahaya/tempat berbahaya; 2) Rambu Larangan (Merah/Putih) menyatakan perbuatan yang dilarang; 3) Rambu Perintah (Biru) menyatakan perintah wajib dilakukan; 4) Rambu Petunjuk (Hijau/Cokelat/Biru/Putih) menyatakan jurusan, kota, tempat wisata, atau fasilitas.",
+        "Marka Jalan: Marka Membujur (garis utuh tepi/tengah, garis putus-putus lajur), Marka Melintang (garis berhenti zebra cross), dan Marka Lambang.",
+        "Isyarat Peluit Polisi: 1x tiupan panjang berarti BERHENTI; 2x tiupan pendek berarti JALAN.",
+        "7 Urutan Kendaraan Wajib Didahulukan: 1. Mobil Damkar bertugas, 2. Ambulans bawa pasien, 3. Mobil pertolongan kecelakaan, 4. Kendaraan Kepala/Tamu Negara, 5. Iring-iringan jenazah, 6. Konvoi penyandang disabilitas, 7. Angkutan khusus.",
+        "Hak Utama di Persimpangan: Pengemudi wajib memberikan hak utama kepada kendaraan yang datang dari sebelah kiri pada persilangan sebidang tanpa lampu APILL."
+      ],
+      media: "image",
+      mediaLabel: "Rambu Lalu Lintas KM 17/1991, Marka Jalan, Isyarat Polisi & 7 Prioritas Kendaraan",
+      mediaUrl: ASSA_VISUALS.passengerBab7UulajRambu,
+      calloutText: "Kepatuhan Hukum: Pahami makna 4 kategori rambu jalan dan selalu berikan jalan bagi 7 kendaraan prioritas.",
+      layout: "standard"
+    },
+    {
+      id: "pass-8",
+      slideNumber: 8,
+      title: "BAB VIII - Form & Kelengkapan Dokumen Selama Bertugas",
+      body: "Materi ini menyampaikan tugas pengemudi ASSA yang berhubungan dengan kelengkapan dokumen resmi dan laporan pertanggungjawaban operasional:",
+      bulletPoints: [
+        "1. Working Schedule Form (WSF): Mengisi form jadwal kerja harian, memastikan telah ditandatangani oleh pelanggan/user, dan mengirimkan ke Codriver masing-masing cabang setiap bulan sebelum tanggal 5 untuk dilakukan perhitungan.",
+        "2. Berita Acara Serah Terima Kendaraan (BASTK): Mengisi form BASTK pada saat menerima unit kendaraan (cek fisik, kilometer, BBM, dan peralatan).",
+        "3. Kartu Control Service Kendaraan: Menjaga dan merawat kendaraan dengan baik serta memperhatikan jadwal waktu service berkala pada kartu service gantung kuning ASSA.",
+        "4. Pelaporan Bengkel: Melaporkan setiap keluhan kendaraan kepada petugas bengkel resmi ASSA.",
+        "5. Pelaporan Kecelakaan: Melaporkan setiap terjadinya kendala atau kecelakaan kepada bagian kendaraan dan kepada Kordinator Driver maksimal 1x24 jam.",
+        "6. Surat Pernyataan Pengemudi: Setelah membaca dan memahami keseluruhan isi Buku Panduan Pengemudi ASSA (BAB I s/d BAB VIII), pengemudi wajib menandatangani Surat Pernyataan resmi secara digital di halaman akhir aplikasi ini."
+      ],
+      media: "image",
+      mediaLabel: "Formulir Resmi ASSA: WSF, BASTK, Kartu Service Kuning & Surat Pernyataan",
+      mediaUrl: ASSA_VISUALS.passengerBab8Dokumen,
+      calloutText: "SOP Administrasi: Kirimkan form WSF yang sudah ditandatangani user ke Codriver sebelum tanggal 5 setiap bulan!",
+      layout: "standard"
     }
   ],
 

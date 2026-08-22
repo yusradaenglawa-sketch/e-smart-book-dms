@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { LayoutDashboard, BookOpen, Search, Plus, Pencil, Trash2, Eye, Video, Image as ImageIcon, Filter, ChevronUp, ChevronDown, Sparkles, AlertTriangle, Layers, PlayCircle, Smartphone, FileSpreadsheet, UserPlus, Key, Users, CheckCircle2, XCircle, Copy, MessageSquare, EyeOff, UserCheck, ShieldAlert } from 'lucide-react';
+import { LayoutDashboard, BookOpen, Search, Plus, Pencil, Trash2, Eye, Video, Image as ImageIcon, Filter, ChevronUp, ChevronDown, Sparkles, AlertTriangle, Layers, PlayCircle, Smartphone, FileSpreadsheet, UserPlus, Key, Users, CheckCircle2, XCircle, Copy, MessageSquare, EyeOff, UserCheck, ShieldAlert, Upload, Save, Maximize2 } from 'lucide-react';
 import { DriverReport, DriverTypeId, MaterialSlide, CategoryMaterialsMap, OpLeadUser } from '../types';
 import { DRIVER_TYPES, INITIAL_CATEGORY_MATERIALS } from '../data/mockData';
 import { StatusBadge } from './StatusBadge';
 import { DriverPreviewModal } from './DriverPreviewModal';
 import { exportDriverReportsToExcel } from '../utils/exportExcel';
+import { saveUserApi, deleteUserApi, resetUserPasswordApi, changeAdminPasswordApi, updateMaterials } from '../services/api';
 
 interface AdminFlowProps {
   report: DriverReport[];
@@ -39,9 +40,19 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
   // Master User OpLead Management State
   const [userSearchQuery, setUserSearchQuery] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState<string>('all');
+  const [userCabangFilter, setUserCabangFilter] = useState<string>('all');
   const [isUserModalOpen, setIsUserModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<OpLeadUser | null>(null);
   const [showPasswordMap, setShowPasswordMap] = useState<Record<string, boolean>>({});
+
+  // Reset Password Modal State
+  const [resetPasswordUser, setResetPasswordUser] = useState<OpLeadUser | null>(null);
+  const [newResetPassword, setNewResetPassword] = useState('');
+
+  // Admin Change Password Modal State
+  const [isChangeAdminPassOpen, setIsChangeAdminPassOpen] = useState(false);
+  const [adminPassForm, setAdminPassForm] = useState({ currentPass: '', newPass: '', confirmPass: '' });
 
   const [userForm, setUserForm] = useState<{
     name: string;
@@ -56,6 +67,21 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     cabang: '',
     status: 'Aktif'
   });
+
+  // Password strength helper
+  const getPasswordStrength = (pwd: string) => {
+    if (!pwd) return { label: 'Kosong', color: '#D8D3C7', width: '0%', text: 'Masukkan password' };
+    let score = 0;
+    if (pwd.length >= 6) score += 1;
+    if (pwd.length >= 10) score += 1;
+    if (/[A-Z]/.test(pwd)) score += 1;
+    if (/[0-9]/.test(pwd)) score += 1;
+    if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
+
+    if (score <= 2) return { label: 'Lemah', color: '#EF4444', width: '33%', text: 'Sangat lemah, tambahkan kombinasi angka/simbol' };
+    if (score <= 3) return { label: 'Sedang', color: '#F59E0B', width: '66%', text: 'Password lumayan, bisa ditingkatkan lagi' };
+    return { label: 'Sangat Kuat', color: '#10B981', width: '100%', text: 'Password sangat kuat & aman' };
+  };
 
   const activeCategoryInfo = DRIVER_TYPES.find((t) => t.id === activeCategory)!;
   const currentSlides = categoryMaterials[activeCategory] || [];
@@ -74,12 +100,70 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
   });
 
   const filteredOpLeadUsers = opLeadUsers.filter((u) => {
-    return (
+    const matchSearch =
       u.name.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
       u.username.toLowerCase().includes(userSearchQuery.toLowerCase()) ||
-      u.cabang.toLowerCase().includes(userSearchQuery.toLowerCase())
-    );
+      u.cabang.toLowerCase().includes(userSearchQuery.toLowerCase());
+    const matchStatus = userStatusFilter === 'all' || u.status === userStatusFilter;
+    const matchCabang = userCabangFilter === 'all' || u.cabang === userCabangFilter;
+    return matchSearch && matchStatus && matchCabang;
   });
+
+  // Unique list of cabang for dropdown filter
+  const availableCabangList = Array.from(new Set(opLeadUsers.map((u) => u.cabang)));
+
+  // Quick Reset Password Handlers
+  const handleOpenResetPassword = (u: OpLeadUser) => {
+    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const generatedPass = `OpLead#2026!${randomSuffix}`;
+    setResetPasswordUser(u);
+    setNewResetPassword(generatedPass);
+  };
+
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPasswordUser || !newResetPassword.trim()) return;
+
+    try {
+      await resetUserPasswordApi(resetPasswordUser.id, newResetPassword.trim());
+      setOpLeadUsers((prev) =>
+        prev.map((u) =>
+          u.id === resetPasswordUser.id
+            ? { ...u, password: newResetPassword.trim() }
+            : u
+        )
+      );
+      showToast(`Password untuk ${resetPasswordUser.name} (@${resetPasswordUser.username}) berhasil diperbarui!`);
+    } catch (err: any) {
+      showToast(`Gagal mereset password: ${err.message}`);
+    }
+    setResetPasswordUser(null);
+  };
+
+  const handleSaveAdminPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminPassForm.currentPass.trim()) {
+      showToast("Masukkan password saat ini!");
+      return;
+    }
+    if (adminPassForm.newPass.length < 6) {
+      showToast("Password baru minimal 6 karakter!");
+      return;
+    }
+    if (adminPassForm.newPass !== adminPassForm.confirmPass) {
+      showToast("Konfirmasi password baru tidak cocok!");
+      return;
+    }
+
+    try {
+      await changeAdminPasswordApi(adminPassForm.currentPass, adminPassForm.newPass);
+      showToast("Password Master Admin Head Office berhasil diperbarui di database!");
+      setIsChangeAdminPassOpen(false);
+      setAdminPassForm({ currentPass: '', newPass: '', confirmPass: '' });
+    } catch (err: any) {
+      showToast(`Gagal mengubah password Admin: ${err.message}`);
+    }
+  };
 
   // OpLead User Handlers
   const handleOpenCreateUser = () => {
@@ -107,66 +191,73 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
     setIsUserModalOpen(true);
   };
 
-  const handleSaveUser = (e: React.FormEvent) => {
+  const handleSaveUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userForm.name.trim() || !userForm.username.trim() || !userForm.password.trim()) {
       showToast("Mohon lengkapi Nama, Username, dan Password!");
       return;
     }
 
-    const cleanedUsername = userForm.username.trim().toLowerCase().replace(/\s+/g, '.');
+    const cleanedUsername = userForm.username.trim().toLowerCase().replace(/^@+/, '').replace(/\s+/g, '.').replace(/[^a-z0-9._-]/g, '');
 
-    if (editingUser) {
-      setOpLeadUsers((prev) =>
-        prev.map((u) =>
-          u.id === editingUser.id
-            ? {
-                ...u,
-                name: userForm.name.trim(),
-                username: cleanedUsername,
-                password: userForm.password.trim(),
-                cabang: userForm.cabang.trim() || 'Cabang Umum',
-                status: userForm.status
-              }
-            : u
-        )
-      );
-      showToast(`Master User ${userForm.name} berhasil diperbarui!`);
-    } else {
-      const newUser: OpLeadUser = {
-        id: `op-${Date.now()}`,
+    try {
+      const savedUser = await saveUserApi({
+        id: editingUser ? editingUser.id : undefined,
         name: userForm.name.trim(),
         username: cleanedUsername,
         password: userForm.password.trim(),
         cabang: userForm.cabang.trim() || 'Cabang Umum',
         status: userForm.status,
-        createdAt: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
-      };
-      setOpLeadUsers((prev) => [newUser, ...prev]);
-      showToast(`Master User OpLead baru "${newUser.name}" (Username: ${newUser.username}) berhasil dibuat!`);
-    }
+      });
 
-    setIsUserModalOpen(false);
+      if (editingUser) {
+        setOpLeadUsers((prev) =>
+          prev.map((u) => (u.id === editingUser.id ? savedUser : u))
+        );
+        showToast(`Master User ${userForm.name} berhasil diperbarui di database!`);
+      } else {
+        setOpLeadUsers((prev) => [savedUser, ...prev]);
+        showToast(`Master User OpLead baru "${savedUser.name}" (Username: ${savedUser.username}) berhasil dibuat & tersimpan di DB!`);
+      }
+      setIsUserModalOpen(false);
+    } catch (err: any) {
+      showToast(`Gagal menyimpan user: ${err.message}`);
+    }
   };
 
-  const handleDeleteUser = (id: string, name: string) => {
+  const handleDeleteUser = async (id: string, name: string) => {
     if (confirm(`Apakah Anda yakin ingin menghapus akun Operation Lead "${name}"?`)) {
-      setOpLeadUsers((prev) => prev.filter((u) => u.id !== id));
-      showToast(`Akun OpLead ${name} berhasil dihapus`);
+      try {
+        await deleteUserApi(id);
+        setOpLeadUsers((prev) => prev.filter((u) => u.id !== id));
+        showToast(`Akun OpLead ${name} berhasil dihapus dari database`);
+      } catch (err: any) {
+        showToast(`Gagal menghapus user: ${err.message}`);
+      }
     }
   };
 
-  const handleToggleUserStatus = (id: string) => {
-    setOpLeadUsers((prev) =>
-      prev.map((u) => {
-        if (u.id === id) {
-          const nextStatus = u.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
-          showToast(`Status user ${u.name} diubah menjadi ${nextStatus}`);
-          return { ...u, status: nextStatus };
-        }
-        return u;
-      })
-    );
+  const handleToggleUserStatus = async (id: string) => {
+    const targetUser = opLeadUsers.find((u) => u.id === id);
+    if (!targetUser) return;
+
+    const nextStatus = targetUser.status === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    try {
+      const updated = await saveUserApi({
+        id: targetUser.id,
+        name: targetUser.name,
+        username: targetUser.username,
+        password: targetUser.password,
+        cabang: targetUser.cabang,
+        status: nextStatus,
+      });
+      setOpLeadUsers((prev) =>
+        prev.map((u) => (u.id === id ? updated : u))
+      );
+      showToast(`Status user ${targetUser.name} diubah menjadi ${nextStatus} di database`);
+    } catch (err: any) {
+      showToast(`Gagal mengubah status: ${err.message}`);
+    }
   };
 
   const togglePasswordVisibility = (id: string) => {
@@ -175,19 +266,121 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
   const handleCopyCredentials = (u: OpLeadUser) => {
     const appUrl = window.location.href;
-    const text = `AKSES E-SMART BOOK OPERATION LEAD\nURL Aplikasi: ${appUrl}\nNama: ${u.name}\nUsername: ${u.username}\nPassword: ${u.password}\nCabang: ${u.cabang}`;
+    const text = `AKSES E-SMART BOOK DMS OPERATION LEAD\nURL Aplikasi: ${appUrl}\nNama: ${u.name}\nUsername: ${u.username}\nPassword: ${u.password}\nCabang: ${u.cabang}`;
     try {
       navigator.clipboard.writeText(text);
     } catch (e) {}
-    showToast(`Akun login & Link e-Smart Book ${u.name} berhasil disalin!`);
+    showToast(`Akun login & Link e-Smart Book DMS ${u.name} berhasil disalin!`);
   };
 
   const handleShareWaCredentials = (u: OpLeadUser) => {
     const appUrl = window.location.href;
     const message = encodeURIComponent(
-      `Halo Bapak/Ibu ${u.name},\n\nBerikut adalah Akun Login Akses Resmi e-Smart Book (Master User Operation Lead):\n\n🌐 Link Aplikasi: ${appUrl}\n👤 Username: ${u.username}\n🔑 Password: ${u.password}\n🏢 Cabang/Area: ${u.cabang}\n\nSilakan gunakan akun ini untuk masuk ke dashboard e-Smart Book, membagikan link materi onboarding ke driver baru, dan memantau status persetujuan.\n\nTerima kasih!`
+      `Halo Bapak/Ibu ${u.name},\n\nBerikut adalah Akun Login Akses Resmi e-Smart Book DMS (Master User Operation Lead):\n\n🌐 Link Aplikasi: ${appUrl}\n👤 Username: ${u.username}\n🔑 Password: ${u.password}\n🏢 Cabang/Area: ${u.cabang}\n\nSilakan gunakan akun ini untuk masuk ke dashboard e-Smart Book DMS, membagikan link materi onboarding ke driver baru, dan memantau status persetujuan.\n\nTerima kasih!`
     );
     window.open(`https://wa.me/?text=${message}`, '_blank');
+  };
+
+  const [isSavingMaterials, setIsSavingMaterials] = useState(false);
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast("File harus berupa gambar (JPG, PNG, WebP)!");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast("Ukuran file maksimal 5MB!");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setSlideDraft((prev) => ({
+        ...prev,
+        media: 'image',
+        mediaUrl: dataUrl,
+      }));
+      showToast("Gambar materi berhasil diunggah ke slide!");
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveAllMaterialsToDatabase = async () => {
+    setIsSavingMaterials(true);
+    try {
+      const modulesToSave = [
+        {
+          id: "mod-passenger-01",
+          title: "SOP & Etika Driver Passenger",
+          description: "Panduan standar operasional, etika pelayanan, keselamatan, dan tata tertib pengantaran penumpang/karyawan.",
+          driverTypes: ["passenger"],
+          externalLinkUrl: "https://esmartbook.company.id/sop-passenger.pdf",
+          externalLinkLabel: "Unduh Dokumen SOP Passenger PDF",
+          updatedBy: "Admin Head Office",
+          pages: (categoryMaterials.passenger || []).map((s, idx) => ({
+            pageNumber: s.slideNumber || idx + 1,
+            title: s.title,
+            body: s.body,
+            bulletPoints: s.bulletPoints || [],
+            mediaType: s.media,
+            mediaLabel: s.mediaLabel,
+            mediaUrl: s.mediaUrl || '',
+            calloutText: s.calloutText || '',
+            layout: s.layout || 'standard',
+          })),
+        },
+        {
+          id: "mod-trade-01",
+          title: "Buku Panduan Pelayanan Trade Assistant (SMART DRIVER)",
+          description: "Modul resmi pelatihan e-Smart Book Trade Assistant (PT Duta Mitra Solusindo - ASSA Driver Services) mencakup Visi Misi, Panca Dharma, Standar SMART Driver, Pre-Drive Check BALOK, Job Desc TA REE/WEE, Pencegahan Fraud, Defensive Driving 3-Second Rule, Disiplin UULAJ No. 22/2009, dan Pengisian WSF & BASTK.",
+          driverTypes: ["trade"],
+          externalLinkUrl: "https://esmartbook.company.id/sop-trade.pdf",
+          externalLinkLabel: "Unduh Dokumen Panduan Trade Assistant PDF",
+          updatedBy: "Admin Head Office",
+          pages: (categoryMaterials.trade || []).map((s, idx) => ({
+            pageNumber: s.slideNumber || idx + 1,
+            title: s.title,
+            body: s.body,
+            bulletPoints: s.bulletPoints || [],
+            mediaType: s.media,
+            mediaLabel: s.mediaLabel,
+            mediaUrl: s.mediaUrl || '',
+            calloutText: s.calloutText || '',
+            layout: s.layout || 'standard',
+          })),
+        },
+        {
+          id: "mod-mining-01",
+          title: "K3LH & Safety Operational Driver Mining",
+          description: "Modul standar K3LH, APD wajib tambang, radio komunikasi, fatigue management, dan lisensi KIMPER di site operasional.",
+          driverTypes: ["mining"],
+          externalLinkUrl: "https://esmartbook.company.id/sop-mining.pdf",
+          externalLinkLabel: "Unduh Dokumen K3LH Tambang PDF",
+          updatedBy: "Admin Head Office",
+          pages: (categoryMaterials.mining || []).map((s, idx) => ({
+            pageNumber: s.slideNumber || idx + 1,
+            title: s.title,
+            body: s.body,
+            bulletPoints: s.bulletPoints || [],
+            mediaType: s.media,
+            mediaLabel: s.mediaLabel,
+            mediaUrl: s.mediaUrl || '',
+            calloutText: s.calloutText || '',
+            layout: s.layout || 'standard',
+          })),
+        },
+      ];
+
+      await updateMaterials(modulesToSave);
+      showToast("Seluruh materi & gambar e-Smart Book berhasil disimpan ke database PostgreSQL!");
+    } catch (err: any) {
+      showToast(`Gagal menyimpan modul materi ke database: ${err.message}`);
+    } finally {
+      setIsSavingMaterials(false);
+    }
   };
 
   const startEditSlide = (slide: MaterialSlide) => {
@@ -458,17 +651,28 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                 </h3>
               </div>
               <p className="text-xs text-stone-300 mt-1">
-                Edit slide presentasi, teks, gambar, video, dan poin penting untuk kategori ini.
+                Edit slide presentasi, teks SOP, unggah gambar/ilustrasi peraga, dan sinkronkan ke database e-Smart Book.
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSaveAllMaterialsToDatabase}
+                disabled={isSavingMaterials}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition shadow-sm disabled:opacity-50"
+                title="Simpan seluruh materi dan gambar ke database PostgreSQL"
+              >
+                <Save size={15} />
+                {isSavingMaterials ? 'Menyimpan...' : 'Simpan ke Database'}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setIsPreviewOpen(true)}
                 className="inline-flex items-center gap-2 rounded-xl bg-[#E8A33D] px-4 py-2.5 text-xs font-bold text-[#1C2230] hover:bg-amber-400 transition shadow-sm"
               >
-                <Smartphone size={15} /> Review Tampilan Driver Baru
+                <Smartphone size={15} /> Review Driver Baru
               </button>
 
               <button
@@ -524,7 +728,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                             onChange={(e) => setSlideDraft({ ...slideDraft, media: e.target.value as 'image' | 'video' })}
                             className="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm outline-none"
                           >
-                            <option value="image">Gambar / Grafik Ilustrasi</option>
+                            <option value="image">Gambar / Foto Ilustrasi SOP</option>
                             <option value="video">Video Peragaan / Simulasi</option>
                           </select>
                         </div>
@@ -532,14 +736,87 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
                       <div>
                         <label className="block text-xs font-semibold text-stone-600 mb-1">
-                          Keterangan / Judul Media (Image or Video)
+                          Keterangan / Caption Media
                         </label>
                         <input
                           type="text"
                           value={slideDraft.mediaLabel || ''}
                           onChange={(e) => setSlideDraft({ ...slideDraft, mediaLabel: e.target.value })}
+                          placeholder="Contoh: Ilustrasi Penataan Barang / Seragam Driver"
                           className="w-full rounded-xl border border-stone-300 px-3 py-2 text-xs outline-none"
                         />
+                      </div>
+
+                      {/* Image / Media URL & Upload Section */}
+                      <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-4 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <label className="block text-xs font-bold text-stone-700">
+                            🖼️ Gambar Materi Driver Trade Assistant
+                          </label>
+                          <span className="text-[10px] text-stone-500 font-mono">Bisa URL Online atau Upload File</span>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                              Unggah dari Perangkat (Foto/Diagram)
+                            </label>
+                            <label className="flex items-center justify-center gap-2 w-full rounded-xl border-2 border-dashed border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-700 cursor-pointer hover:border-amber-500 hover:bg-amber-50/30 transition">
+                              <Upload size={14} className="text-amber-600" />
+                              <span>Pilih File Gambar (Max 5MB)</span>
+                              <input
+                                type="file"
+                                accept="image/*"
+                                onChange={handleImageUpload}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-600 mb-1">
+                              Atau Tautan URL Gambar Online
+                            </label>
+                            <input
+                              type="url"
+                              value={slideDraft.mediaUrl || ''}
+                              onChange={(e) => setSlideDraft({ ...slideDraft, mediaUrl: e.target.value })}
+                              placeholder="https://images.unsplash.com/..."
+                              className="w-full rounded-xl border border-stone-300 bg-white px-3 py-2 text-xs outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {/* Live Image Preview Card */}
+                        {slideDraft.mediaUrl && (
+                          <div className="flex items-center gap-4 rounded-xl border border-stone-200 bg-white p-3 shadow-2xs">
+                            <div className="h-20 w-28 shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100">
+                              <img
+                                src={slideDraft.mediaUrl}
+                                alt="Preview Slide"
+                                className="h-full w-full object-cover"
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.display = 'none';
+                                }}
+                              />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <span className="text-[11px] font-bold text-emerald-700 flex items-center gap-1">
+                                <CheckCircle2 size={13} /> Gambar Aktif di Slide Ini
+                              </span>
+                              <p className="text-[10px] text-stone-500 truncate mt-0.5 font-mono">
+                                {slideDraft.mediaUrl.startsWith('data:') ? 'File Gambar Lokal (Base64)' : slideDraft.mediaUrl}
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setSlideDraft({ ...slideDraft, mediaUrl: '' })}
+                                className="mt-1.5 text-[10px] font-semibold text-red-600 hover:text-red-700 underline"
+                              >
+                                Hapus Gambar dari Slide
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       <div>
@@ -605,7 +882,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   ) : (
                     /* Slide Display View */
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
-                      <div className="flex gap-3">
+                      <div className="flex gap-3 flex-1 min-w-0">
                         <div className="flex flex-col items-center gap-1">
                           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-amber-400 font-mono font-bold text-xs">
                             #{slide.slideNumber}
@@ -634,8 +911,27 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                           </div>
                         </div>
 
-                        <div className="space-y-2 flex-1">
-                          <div className="flex items-center gap-2">
+                        {/* Slide Image Thumbnail if present */}
+                        {slide.mediaUrl && (
+                          <div className="hidden sm:block shrink-0">
+                            <div className="relative h-24 w-32 overflow-hidden rounded-xl border border-stone-200 bg-stone-100 shadow-2xs group">
+                              <img
+                                src={slide.mediaUrl}
+                                alt={slide.title}
+                                className="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+                                onError={(e) => {
+                                  (e.target as HTMLElement).style.display = 'none';
+                                }}
+                              />
+                              <span className="absolute bottom-1 right-1 rounded bg-black/60 px-1 py-0.5 text-[9px] font-mono text-white">
+                                {slide.media === 'video' ? 'VIDEO' : 'GAMBAR'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="space-y-2 flex-1 min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
                             <h4 className="font-semibold text-base text-[#1C2230]">
                               {slide.title}
                             </h4>
@@ -643,7 +939,23 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                               {slide.media === 'video' ? <Video size={11} /> : <ImageIcon size={11} />}
                               {slide.mediaLabel}
                             </span>
+                            {slide.mediaUrl && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 text-emerald-700 px-2 py-0.5 text-[10px] font-medium border border-emerald-200">
+                                <CheckCircle2 size={10} /> Ada Gambar
+                              </span>
+                            )}
                           </div>
+
+                          {/* Mobile-only image preview */}
+                          {slide.mediaUrl && (
+                            <div className="sm:hidden h-28 w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-100 my-2">
+                              <img
+                                src={slide.mediaUrl}
+                                alt={slide.title}
+                                className="h-full w-full object-cover"
+                              />
+                            </div>
+                          )}
 
                           <p className="text-xs text-stone-700 leading-relaxed">
                             {slide.body}
@@ -708,22 +1020,32 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   <Key size={18} />
                 </span>
                 <h2 className="font-display text-lg font-bold" style={{ color: "#1C2230" }}>
-                  Master User Operation Lead
+                  Master User Operation Lead &amp; Keamanan Password
                 </h2>
               </div>
               <p className="mt-1 text-xs" style={{ color: "#8A8270" }}>
-                Kelola hak akses, username, dan password untuk Operation Lead / Supervisor cabang agar dapat mengakses e-Smart Book.
+                Kelola hak akses, username, password OpLead cabang, serta amankan kredensial login Admin Head Office.
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={handleOpenCreateUser}
-              className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white transition hover:opacity-95 shadow-xs shrink-0"
-              style={{ background: "#1C2230" }}
-            >
-              <UserPlus size={16} /> + Buat User OpLead Baru
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsChangeAdminPassOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs font-bold text-stone-800 transition hover:bg-stone-100 shadow-2xs"
+              >
+                <Key size={14} className="text-amber-700" /> Ubah Password Admin
+              </button>
+
+              <button
+                type="button"
+                onClick={handleOpenCreateUser}
+                className="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-white transition hover:opacity-95 shadow-xs shrink-0"
+                style={{ background: "#1C2230" }}
+              >
+                <UserPlus size={16} /> + Buat User OpLead Baru
+              </button>
+            </div>
           </div>
 
           {/* User Stat Summary */}
@@ -753,20 +1075,57 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
           {/* Search & User List Table */}
           <div className="rounded-2xl border p-5 shadow-xs" style={{ borderColor: "#D8D3C7", background: "#fff" }}>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-4 border-b" style={{ borderColor: "#EAE6DB" }}>
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between pb-4 border-b" style={{ borderColor: "#EAE6DB" }}>
               <h3 className="font-display text-base font-bold" style={{ color: "#1C2230" }}>
                 Daftar Akun Operation Lead ({filteredOpLeadUsers.length})
               </h3>
 
-              <div className="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs shadow-2xs" style={{ borderColor: "#D8D3C7", background: "#FAF8F5" }}>
-                <Search size={14} style={{ color: "#8A8270" }} />
-                <input
-                  type="text"
-                  placeholder="Cari nama, username, cabang..."
-                  value={userSearchQuery}
-                  onChange={(e) => setUserSearchQuery(e.target.value)}
-                  className="w-52 text-xs outline-none bg-transparent"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Status Filter */}
+                <div className="flex rounded-xl border p-0.5 text-xs bg-stone-50" style={{ borderColor: "#D8D3C7" }}>
+                  {['all', 'Aktif', 'Nonaktif'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setUserStatusFilter(st)}
+                      className={`px-2.5 py-1 font-semibold rounded-lg text-[11px] transition ${
+                        userStatusFilter === st
+                          ? 'bg-stone-900 text-white shadow-2xs'
+                          : 'text-stone-600 hover:text-stone-900'
+                      }`}
+                    >
+                      {st === 'all' ? 'Semua Status' : st}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Cabang Filter */}
+                {availableCabangList.length > 0 && (
+                  <select
+                    value={userCabangFilter}
+                    onChange={(e) => setUserCabangFilter(e.target.value)}
+                    className="rounded-xl border border-stone-300 bg-stone-50 px-2.5 py-1.5 text-xs font-medium text-stone-800 outline-none"
+                  >
+                    <option value="all">Semua Cabang ({availableCabangList.length})</option>
+                    {availableCabangList.map((cb) => (
+                      <option key={cb} value={cb}>
+                        {cb}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                {/* Search Bar */}
+                <div className="flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs shadow-2xs" style={{ borderColor: "#D8D3C7", background: "#FAF8F5" }}>
+                  <Search size={14} style={{ color: "#8A8270" }} />
+                  <input
+                    type="text"
+                    placeholder="Cari nama, username, cabang..."
+                    value={userSearchQuery}
+                    onChange={(e) => setUserSearchQuery(e.target.value)}
+                    className="w-44 text-xs outline-none bg-transparent"
+                  />
+                </div>
               </div>
             </div>
 
@@ -846,6 +1205,15 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                           </td>
                           <td className="py-3 px-3 text-right">
                             <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenResetPassword(u)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50/80 px-2 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 transition"
+                                title="Reset Password Akses OpLead"
+                              >
+                                <Key size={12} /> Reset Pass
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => handleCopyCredentials(u)}
@@ -952,7 +1320,7 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
 
               <div>
                 <label className="block text-xs font-medium text-stone-700 mb-1">
-                  Username Akses e-Smart Book *
+                  Username Akses e-Smart Book DMS *
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2.5 text-xs text-stone-400 font-mono">@</span>
@@ -997,6 +1365,30 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   style={{ borderColor: "#D8D3C7" }}
                   required
                 />
+                
+                {/* Live Password Strength Meter */}
+                {userForm.password && (
+                  <div className="mt-2 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500 font-medium">Kekuatan Password:</span>
+                      <span className="font-bold" style={{ color: getPasswordStrength(userForm.password).color }}>
+                        {getPasswordStrength(userForm.password).label}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-stone-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full transition-all duration-300 rounded-full"
+                        style={{
+                          width: getPasswordStrength(userForm.password).width,
+                          backgroundColor: getPasswordStrength(userForm.password).color
+                        }}
+                      />
+                    </div>
+                    <p className="text-[10px] text-stone-500">
+                      {getPasswordStrength(userForm.password).text}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div>
@@ -1043,6 +1435,201 @@ export const AdminFlow: React.FC<AdminFlowProps> = ({
                   style={{ background: "#2F6F4E" }}
                 >
                   {editingUser ? "Simpan Perubahan" : "Buat Master User OpLead"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Quick Reset Password OpLead */}
+      {resetPasswordUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border animate-in fade-in" style={{ borderColor: "#D8D3C7" }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "#EAE6DB" }}>
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-900 font-bold">
+                  <Key size={16} />
+                </span>
+                <h3 className="font-display text-base font-bold" style={{ color: "#1C2230" }}>
+                  Reset Password Operation Lead
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setResetPasswordUser(null)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmResetPassword} className="mt-4 space-y-4">
+              <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3 text-xs">
+                <p className="font-bold text-amber-900">User Target:</p>
+                <p className="text-stone-800 font-semibold">{resetPasswordUser.name} (@{resetPasswordUser.username})</p>
+                <p className="text-stone-500 text-[11px]">Cabang: {resetPasswordUser.cabang}</p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-stone-700">
+                    Password Baru *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const num = Math.floor(1000 + Math.random() * 9000);
+                      setNewResetPassword(`OpLead#2026!${num}`);
+                    }}
+                    className="text-[11px] font-semibold text-amber-700 hover:text-amber-900 hover:underline"
+                  >
+                    🎲 Generasi Ulang
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  value={newResetPassword}
+                  onChange={(e) => setNewResetPassword(e.target.value)}
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm font-mono font-bold outline-none transition bg-amber-50"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleCopyCredentials({ ...resetPasswordUser, password: newResetPassword })}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-stone-300 bg-white py-2 text-xs font-semibold text-stone-800 hover:bg-stone-50"
+                >
+                  <Copy size={14} /> Salin Kredensial &amp; Link
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleShareWaCredentials({ ...resetPasswordUser, password: newResetPassword })}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300 bg-emerald-50 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <MessageSquare size={14} /> Kirim via WA
+                </button>
+              </div>
+
+              <div className="mt-6 flex items-center justify-end gap-2 border-t pt-4" style={{ borderColor: "#EAE6DB" }}>
+                <button
+                  type="button"
+                  onClick={() => setResetPasswordUser(null)}
+                  className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl px-5 py-2 text-xs font-bold text-white transition hover:opacity-95 shadow-xs"
+                  style={{ background: "#2F6F4E" }}
+                >
+                  Konfirmasi Reset Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Change Admin Master Password */}
+      {isChangeAdminPassOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border animate-in fade-in" style={{ borderColor: "#D8D3C7" }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "#EAE6DB" }}>
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-stone-900 text-white font-bold">
+                  <ShieldAlert size={16} />
+                </span>
+                <h3 className="font-display text-base font-bold" style={{ color: "#1C2230" }}>
+                  Ubah Password Master Admin HO
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChangeAdminPassOpen(false)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAdminPassword} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Password Admin Saat Ini *
+                </label>
+                <input
+                  type="password"
+                  value={adminPassForm.currentPass}
+                  onChange={(e) => setAdminPassForm({ ...adminPassForm, currentPass: e.target.value })}
+                  placeholder="Password admin sekarang"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Password Baru *
+                </label>
+                <input
+                  type="password"
+                  value={adminPassForm.newPass}
+                  onChange={(e) => setAdminPassForm({ ...adminPassForm, newPass: e.target.value })}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+                {adminPassForm.newPass && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="h-1.5 w-full bg-stone-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full transition-all duration-300 rounded-full"
+                        style={{
+                          width: getPasswordStrength(adminPassForm.newPass).width,
+                          backgroundColor: getPasswordStrength(adminPassForm.newPass).color
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Konfirmasi Password Baru *
+                </label>
+                <input
+                  type="password"
+                  value={adminPassForm.confirmPass}
+                  onChange={(e) => setAdminPassForm({ ...adminPassForm, confirmPass: e.target.value })}
+                  placeholder="Ulangi password baru"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+              </div>
+
+              <div className="mt-6 flex items-center justify-end gap-2 border-t pt-4" style={{ borderColor: "#EAE6DB" }}>
+                <button
+                  type="button"
+                  onClick={() => setIsChangeAdminPassOpen(false)}
+                  className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl px-5 py-2 text-xs font-bold text-white transition hover:opacity-95 shadow-xs"
+                  style={{ background: "#1C2230" }}
+                >
+                  Simpan Password Baru Admin
                 </button>
               </div>
             </form>

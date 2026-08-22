@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique
+  passwordHash  String
+  plainPassword String?
+  role          String    // 'OPERATION_LEAD' | 'ADMIN_HEAD_OFFICE'
+  displayName   String
+  cabang        String    @default("Head Office Jakarta")
+  status        String    @default("Aktif")
+  createdAt     DateTime  @default(now())
+  sessions      Session[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model MaterialModule {
+  id                String   @id @default(cuid())
+  title             String
+  description       String
+  driverTypes       String   // JSON stringified array or "ALL"
+  externalLinkUrl   String?
+  externalLinkLabel String?
+  pages             String   // JSON stringified MaterialPage[]
+  updatedAt         DateTime @updatedAt
+  updatedBy         String
+}
+
+model DriverSubmission {
+  id                     String   @id @default(cuid())
+  refCode                String   @unique
+  driverName             String
+  nikKtp                 String   @unique
+  noHp                   String
+  driverType             String
+  cabangHub              String
+  tanggalLahir           String?
+  alamatLengkap          String?
+  jabatan                String?
+  kotaPenempatan         String?
+  operationLeadName      String?
+  progressPercent        Int      @default(0)
+  currentPageIndex       Int      @default(0)
+  totalPages             Int      @default(5)
+  isCompleted            Boolean  @default(false)
+  isSigned               Boolean  @default(false)
+  signedAt               String?
+  signatureUrl           String?
+  startedAt              String
+  completedAt            String?
+  readingDurationMinutes Int?
+  suratPernyataanData    String?  // JSON stringified object
+}
+
+model OperationLeadLink {
+  id                   String   @id @default(cuid())
+  token                String   @unique
+  operationLeadName    String
+  cabangHub            String
+  driverType           String
+  selectedModuleIds    String?  // JSON stringified array
+  selectedModuleTitles String?  // JSON stringified array
+  targetDriverName     String?
+  targetDriverHp       String?
+  createdAt            DateTime @default(now())
+  status               String   @default("Active")
+  submissionCount      Int      @default(0)
+}

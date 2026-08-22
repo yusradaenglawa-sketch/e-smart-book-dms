@@ -1,29 +1,90 @@
 import React, { useState } from 'react';
 import { Copy, Bell, Eye, Search, Share2, CheckCircle2, MessageSquare, ExternalLink, Users, Handshake, HardHat, FileSpreadsheet, UserCheck, ShieldCheck, Key } from 'lucide-react';
-import { DriverReport, DriverTypeId, OpLeadUser } from '../types';
+import { AuthSession, DriverReport, DriverTypeId, OpLeadUser } from '../types';
 import { DRIVER_TYPES } from '../data/mockData';
 import { StatusBadge } from './StatusBadge';
 import { exportDriverReportsToExcel } from '../utils/exportExcel';
+import { resetUserPasswordApi } from '../services/api';
 
 interface OpLeadFlowProps {
   report: DriverReport[];
   opLeadUsers?: OpLeadUser[];
+  authSession?: AuthSession | null;
   showToast: (msg: string) => void;
   onSelectDriver: (driver: DriverReport) => void;
 }
 
-export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = [], showToast, onSelectDriver }) => {
+export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = [], authSession, showToast, onSelectDriver }) => {
   const [selectedType, setSelectedType] = useState<DriverTypeId>('passenger');
   const [query, setQuery] = useState<string>('');
   const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [activeUserIndex, setActiveUserIndex] = useState<number>(0);
 
-  const activeOpLeadUser = opLeadUsers[activeUserIndex] || opLeadUsers[0];
+  // Change Password Modal State for OpLead
+  const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
+  const [passForm, setPassForm] = useState({ currentPass: '', newPass: '', confirmPass: '' });
+
+  // Resolve active logged-in user strictly
+  const matchedUser = authSession?.user?.username
+    ? opLeadUsers.find((u) => u.username.toLowerCase() === authSession.user.username.toLowerCase())
+    : null;
+
+  const activeOpLeadUser: OpLeadUser = matchedUser || {
+    id: authSession?.user?.id || 'op-current',
+    name: authSession?.user?.displayName || 'Operation Lead',
+    username: authSession?.user?.username || 'opslead',
+    password: '***',
+    cabang: 'Head Office Jakarta',
+    status: 'Aktif',
+    createdAt: '-',
+  };
 
   const activeTypeInfo = DRIVER_TYPES.find((t) => t.id === selectedType)!;
 
+  // Password Strength helper
+  const getPasswordStrength = (pwd: string) => {
+    if (!pwd) return { label: 'Kosong', color: '#D8D3C7', width: '0%' };
+    let score = 0;
+    if (pwd.length >= 6) score += 1;
+    if (pwd.length >= 10) score += 1;
+    if (/[A-Z]/.test(pwd)) score += 1;
+    if (/[0-9]/.test(pwd)) score += 1;
+    if (/[^A-Za-z0-9]/.test(pwd)) score += 1;
+
+    if (score <= 2) return { label: 'Lemah', color: '#EF4444', width: '33%' };
+    if (score <= 3) return { label: 'Sedang', color: '#F59E0B', width: '66%' };
+    return { label: 'Sangat Kuat', color: '#10B981', width: '100%' };
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!passForm.currentPass.trim()) {
+      showToast("Masukkan password saat ini!");
+      return;
+    }
+    if (passForm.newPass.length < 6) {
+      showToast("Password baru minimal 6 karakter!");
+      return;
+    }
+    if (passForm.newPass !== passForm.confirmPass) {
+      showToast("Konfirmasi password baru tidak cocok!");
+      return;
+    }
+
+    try {
+      if (activeOpLeadUser?.id) {
+        await resetUserPasswordApi(activeOpLeadUser.id, passForm.newPass.trim());
+      }
+      showToast(`Password untuk @${activeOpLeadUser?.username || 'user'} berhasil diperbarui di database!`);
+      setIsChangePasswordOpen(false);
+      setPassForm({ currentPass: '', newPass: '', confirmPass: '' });
+    } catch (err: any) {
+      showToast(`Gagal mengubah password: ${err.message}`);
+    }
+  };
+
   // Generate specific material link based on driver type
-  const generatedLink = `https://esmartbook.company.id/materi/${selectedType}`;
+  const baseUrl = typeof window !== 'undefined' ? (window.location.origin + window.location.pathname) : '';
+  const generatedLink = `${baseUrl}?type=${selectedType}`;
 
   const filteredDrivers = report.filter((r) => {
     const matchQuery =
@@ -36,7 +97,7 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
 
   const getWaMessage = () => {
     return encodeURIComponent(
-      `Halo Driver Baru,\n\nSilakan pelajari materi e-Smart Book Onboarding Driver (${activeTypeInfo.label}) yang disiapkan oleh Admin Head Office dan isi Surat Pernyataan Digital melalui link resmi berikut:\n\n👉 ${generatedLink}\n\nTerima kasih dan selamat bertugas!`
+      `Halo Driver Baru,\n\nSilakan pelajari materi e-Smart Book DMS Onboarding Driver (${activeTypeInfo.label}) yang disiapkan oleh Admin Head Office dan isi Surat Pernyataan Digital melalui link resmi berikut:\n\n👉 ${generatedLink}\n\nTerima kasih dan selamat bertugas!`
     );
   };
 
@@ -67,26 +128,15 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
             </div>
           </div>
 
-          {opLeadUsers.length > 1 && (
-            <div className="flex items-center gap-2 border-t sm:border-t-0 pt-2 sm:pt-0" style={{ borderColor: "#EAE6DB" }}>
-              <span className="text-xs text-stone-500 font-medium whitespace-nowrap">Ganti User:</span>
-              <select
-                value={activeUserIndex}
-                onChange={(e) => {
-                  const idx = Number(e.target.value);
-                  setActiveUserIndex(idx);
-                  showToast(`Berhasil beralih akun ke ${opLeadUsers[idx].name}`);
-                }}
-                className="rounded-xl border border-stone-300 bg-stone-50/80 px-2.5 py-1 text-xs font-semibold text-stone-800 outline-none"
-              >
-                {opLeadUsers.map((u, i) => (
-                  <option key={u.id} value={i}>
-                    {u.name} (@{u.username})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 border-t sm:border-t-0 pt-2 sm:pt-0" style={{ borderColor: "#EAE6DB" }}>
+            <button
+              type="button"
+              onClick={() => setIsChangePasswordOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-100 transition shadow-2xs"
+            >
+              <Key size={13} className="text-amber-700" /> Ubah Password Saya
+            </button>
+          </div>
         </div>
       )}
 
@@ -97,7 +147,7 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
             Pusat Distribusi Link Materi Onboarding per Tipe Driver
           </span>
           <h2 className="font-display text-xl font-semibold text-[#1C2230]">
-            Bagikan Link Materi e-Smart Book ke Driver Baru
+            Bagikan Link Materi e-Smart Book DMS ke Driver Baru
           </h2>
           <p className="text-xs text-stone-600 leading-relaxed">
             Semua Operation Lead / Supervisor dapat membagikan link materi resmi ini. Pilih kategori tipe driver untuk mendapatkan link tautan materi yang dibuat oleh Admin Head Office.
@@ -291,6 +341,120 @@ export const OpLeadFlow: React.FC<OpLeadFlowProps> = ({ report, opLeadUsers = []
           </div>
         </div>
       </div>
+
+      {/* Modal Change Password Self-Service */}
+      {isChangePasswordOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl border animate-in fade-in" style={{ borderColor: "#D8D3C7" }}>
+            <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: "#EAE6DB" }}>
+              <div className="flex items-center gap-2">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-900 font-bold">
+                  <Key size={16} />
+                </span>
+                <h3 className="font-display text-base font-bold" style={{ color: "#1C2230" }}>
+                  Ubah Password Operation Lead
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsChangePasswordOpen(false)}
+                className="rounded-lg p-1 text-stone-400 hover:bg-stone-100 hover:text-stone-600"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleChangePassword} className="mt-4 space-y-4">
+              <div className="rounded-xl bg-stone-50 border border-stone-200 p-3 text-xs">
+                <p className="text-stone-500 font-medium">Akun Logged In:</p>
+                <p className="font-bold text-stone-900">{activeOpLeadUser?.name} (@{activeOpLeadUser?.username})</p>
+                <p className="text-stone-500 text-[11px]">Cabang: {activeOpLeadUser?.cabang}</p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Password saat ini *
+                </label>
+                <input
+                  type="password"
+                  value={passForm.currentPass}
+                  onChange={(e) => setPassForm({ ...passForm, currentPass: e.target.value })}
+                  placeholder="Masukkan password lama anda"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Password baru *
+                </label>
+                <input
+                  type="password"
+                  value={passForm.newPass}
+                  onChange={(e) => setPassForm({ ...passForm, newPass: e.target.value })}
+                  placeholder="Minimal 6 karakter"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+                {passForm.newPass && (
+                  <div className="mt-1.5 space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-stone-500 font-medium">Kekuatan Password:</span>
+                      <span className="font-bold" style={{ color: getPasswordStrength(passForm.newPass).color }}>
+                        {getPasswordStrength(passForm.newPass).label}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-stone-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full transition-all duration-300 rounded-full"
+                        style={{
+                          width: getPasswordStrength(passForm.newPass).width,
+                          backgroundColor: getPasswordStrength(passForm.newPass).color
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1">
+                  Konfirmasi Password Baru *
+                </label>
+                <input
+                  type="password"
+                  value={passForm.confirmPass}
+                  onChange={(e) => setPassForm({ ...passForm, confirmPass: e.target.value })}
+                  placeholder="Ulangi password baru"
+                  className="w-full rounded-xl border px-3.5 py-2 text-sm outline-none transition"
+                  style={{ borderColor: "#D8D3C7" }}
+                  required
+                />
+              </div>
+
+              <div className="mt-6 flex items-center justify-end gap-2 border-t pt-4" style={{ borderColor: "#EAE6DB" }}>
+                <button
+                  type="button"
+                  onClick={() => setIsChangePasswordOpen(false)}
+                  className="rounded-xl border border-stone-300 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-xl px-5 py-2 text-xs font-bold text-white transition hover:opacity-95 shadow-xs"
+                  style={{ background: "#2F6F4E" }}
+                >
+                  Simpan Password Baru
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

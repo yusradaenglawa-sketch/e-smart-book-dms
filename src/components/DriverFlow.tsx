@@ -13,7 +13,16 @@ interface DriverFlowProps {
 }
 
 export const DriverFlow: React.FC<DriverFlowProps> = ({ categoryMaterials, showToast, onCompleteDriver }) => {
-  const [type, setType] = useState<DriverTypeId>('passenger');
+  const [type, setType] = useState<DriverTypeId>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const t = params.get('type') as DriverTypeId;
+      if (t && ['passenger', 'trade', 'mining'].includes(t)) {
+        return t;
+      }
+    }
+    return 'passenger';
+  });
   const [stepIndex, setStepIndex] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [form, setForm] = useState<DriverFormData>({
@@ -30,11 +39,6 @@ export const DriverFlow: React.FC<DriverFlowProps> = ({ categoryMaterials, showT
   const [hasSig, setHasSig] = useState(false);
 
   const activeTypeInfo = DRIVER_TYPES.find((t) => t.id === type)!;
-
-  const handleTypeSwitch = (newType: DriverTypeId) => {
-    setType(newType);
-    setStepIndex(0);
-  };
 
   const handleSignatureSave = (dataUrl: string) => {
     setForm((prev) => ({ ...prev, signatureDataUrl: dataUrl }));
@@ -117,42 +121,6 @@ export const DriverFlow: React.FC<DriverFlowProps> = ({ categoryMaterials, showT
 
   return (
     <div className="space-y-4">
-      {/* Simulation Banner indicating driver link */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border bg-amber-50/80 p-4 border-amber-200">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-500 text-white font-mono font-bold text-xs">
-            LINK
-          </span>
-          <div>
-            <p className="text-xs font-bold text-amber-900">
-              Materi Dari Link Operation Lead: <span className="underline">{activeTypeInfo.label}</span>
-            </p>
-            <p className="text-[11px] text-amber-800">
-              Driver baru langsung masuk ke materi sesuai link tanpa memilih tipe driver.
-            </p>
-          </div>
-        </div>
-
-        {/* Link Switcher for Demo Purposes */}
-        <div className="flex items-center gap-1 bg-white/80 p-1 rounded-xl border border-amber-200 self-start sm:self-auto">
-          <span className="text-[10px] font-bold text-stone-500 uppercase px-2">Simulasi Link:</span>
-          {DRIVER_TYPES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => handleTypeSwitch(t.id)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
-                type === t.id
-                  ? 'bg-[#1C2230] text-amber-400 shadow-2xs'
-                  : 'text-stone-600 hover:bg-stone-100'
-              }`}
-            >
-              {t.label.replace('Driver ', '')}
-            </button>
-          ))}
-        </div>
-      </div>
-
       <div className="grid gap-8 md:grid-cols-[230px_1fr]">
         <div className="hidden md:block">
           <div className="sticky top-6">
@@ -187,7 +155,7 @@ export const DriverFlow: React.FC<DriverFlowProps> = ({ categoryMaterials, showT
             </h2>
 
             <div className="mt-5">
-              <MediaBlock type={current.media} label={current.mediaLabel} />
+              <MediaBlock type={current.media} label={current.mediaLabel} mediaUrl={current.mediaUrl} />
             </div>
 
             <p className="mt-5 text-sm leading-relaxed" style={{ color: "#3F3B33" }}>
